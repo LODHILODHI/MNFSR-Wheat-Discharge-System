@@ -1,0 +1,461 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+}
+
+enum WheatType {
+  LOCAL
+  IMPORTED
+}
+
+enum StockCondition {
+  GOOD
+  DAMAGED
+}
+
+enum RecordStatus {
+  ACTIVE
+  VOIDED
+}
+
+enum LedgerSourceType {
+  OPENING_STOCK
+  STOCK_IN
+  DISPATCH
+  RECOVERY
+  EDIT
+  VOID
+}
+
+enum AttachmentEntityType {
+  DISPATCH
+  RECOVERY
+  STOCK_IN
+  COMPLAINT
+  WAREHOUSE_SETUP
+}
+
+enum AttachmentKind {
+  CNIC
+  LICENCE
+  VEHICLE_FRONT
+  VEHICLE_BACK
+  VEHICLE_LEFT
+  VEHICLE_RIGHT
+  PHOTO
+  DOCUMENT
+  OTHER
+}
+
+enum ComplaintTargetType {
+  DISPATCH
+  RECOVERY
+  WAREHOUSE_SETUP
+}
+
+enum ComplaintStatus {
+  PENDING
+  RESOLVED
+  REJECTED
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  VOID
+  LOGIN
+  LOGOUT
+  PASSWORD_CHANGE
+  COMPLAINT_CREATE
+  COMPLAINT_REPLY
+  COMPLAINT_RESOLVE
+  COMPLAINT_REJECT
+  SETUP
+  DEACTIVATE
+  REPLACE_ADMIN
+}
+
+model User {
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  passwordHash       String    @map("password_hash")
+  name               String
+  fatherName         String?   @map("father_name")
+  cnic               String?   @unique
+  phone              String?
+  designation        String?
+  role               Role
+  warehouseId        String?   @map("warehouse_id")
+  activeWarehouseId  String?   @unique @map("active_warehouse_id")
+  isActive           Boolean   @default(true) @map("is_active")
+  mustChangePassword Boolean   @default(true) @map("must_change_password")
+  lastLoginAt        DateTime? @map("last_login_at")
+  deactivatedAt      DateTime? @map("deactivated_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  warehouse              Warehouse?         @relation("WarehouseUsers", fields: [warehouseId], references: [id])
+  sessions               Session[]
+  createdWarehouses      Warehouse[]        @relation("WarehouseCreatedBy")
+  setupWarehouses        Warehouse[]        @relation("WarehouseSetupBy")
+  stockIns               StockIn[]
+  dispatches             Dispatch[]
+  recoveries             Recovery[]
+  attachments            Attachment[]
+  raisedComplaints       Complaint[]        @relation("ComplaintRaisedBy")
+  resolvedComplaints     Complaint[]        @relation("ComplaintResolvedBy")
+  complaintMessages      ComplaintMessage[]
+  auditLogs              AuditLog[]
+  ledgerEntries          StockLedger[]
+  voidedStockIns         StockIn[]          @relation("StockInVoidedBy")
+  voidedDispatches       Dispatch[]         @relation("DispatchVoidedBy")
+  voidedRecoveries       Recovery[]         @relation("RecoveryVoidedBy")
+  reviewedRecoveries     Recovery[]         @relation("RecoveryReviewedBy")
+
+  @@index([warehouseId])
+  @@index([role, isActive])
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent") @db.VarChar(512)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  email     String
+  ipAddress String   @map("ip_address")
+  success   Boolean
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([email, createdAt])
+  @@index([ipAddress, createdAt])
+  @@map("login_attempts")
+}
+
+model Warehouse {
+  id               String    @id @default(cuid())
+  name             String
+  code             String    @unique
+  province         String
+  district         String
+  address          String    @db.Text
+  capacityMt       Decimal?  @map("capacity_mt") @db.Decimal(12, 3)
+  inChargeName     String?   @map("in_charge_name")
+  inChargePhone    String?   @map("in_charge_phone")
+  setupCompletedAt DateTime? @map("setup_completed_at")
+  setupCompletedById String? @map("setup_completed_by_id")
+  setupSnapshot    Json?     @map("setup_snapshot")
+  isActive         Boolean   @default(true) @map("is_active")
+  createdById      String    @map("created_by_id")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  createdBy        User           @relation("WarehouseCreatedBy", fields: [createdById], references: [id])
+  setupCompletedBy User?          @relation("WarehouseSetupBy", fields: [setupCompletedById], references: [id])
+  users            User[]         @relation("WarehouseUsers")
+  stockBalances    StockBalance[]
+  ledgerEntries    StockLedger[]
+  stockIns         StockIn[]
+  dispatches       Dispatch[]
+  recoveries       Recovery[]
+  complaints       Complaint[]
+
+  @@index([province, district])
+  @@map("warehouses")
+}
+
+model StockBalance {
+  id          String         @id @default(cuid())
+  warehouseId String         @map("warehouse_id")
+  wheatType   WheatType      @map("wheat_type")
+  bagWeightKg Decimal        @map("bag_weight_kg") @db.Decimal(8, 3)
+  condition   StockCondition
+  bags        Int            @default(0)
+  quantityKg  Decimal        @default(0) @map("quantity_kg") @db.Decimal(14, 3)
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+
+  @@unique([warehouseId, wheatType, bagWeightKg, condition], map: "stock_balances_wh_type_weight_cond_key")
+  @@index([warehouseId, wheatType])
+  @@map("stock_balances")
+}
+
+model StockLedger {
+  id          String           @id @default(cuid())
+  warehouseId String           @map("warehouse_id")
+  wheatType   WheatType        @map("wheat_type")
+  bagWeightKg Decimal          @map("bag_weight_kg") @db.Decimal(8, 3)
+  condition   StockCondition
+  bagsDelta   Int              @map("bags_delta")
+  kgDelta     Decimal          @map("kg_delta") @db.Decimal(14, 3)
+  sourceType  LedgerSourceType @map("source_type")
+  sourceId    String           @map("source_id")
+  userId      String           @map("user_id")
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([warehouseId, createdAt])
+  @@index([sourceType, sourceId])
+  @@index([wheatType, condition])
+  @@map("stock_ledger")
+}
+
+model StockIn {
+  id               String       @id @default(cuid())
+  warehouseId      String       @map("warehouse_id")
+  wheatType        WheatType    @map("wheat_type")
+  sourceReference  String       @map("source_reference")
+  stockInDate      DateTime     @map("stock_in_date") @db.Date
+  remarks          String?      @db.Text
+  totalBags        Int          @map("total_bags")
+  totalKg          Decimal      @map("total_kg") @db.Decimal(14, 3)
+  status           RecordStatus @default(ACTIVE)
+  createdById      String       @map("created_by_id")
+  voidedById       String?      @map("voided_by_id")
+  voidedAt         DateTime?    @map("voided_at")
+  voidReason       String?      @map("void_reason") @db.Text
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  warehouse Warehouse     @relation(fields: [warehouseId], references: [id])
+  createdBy User          @relation(fields: [createdById], references: [id])
+  voidedBy  User?         @relation("StockInVoidedBy", fields: [voidedById], references: [id])
+  lines     StockInLine[]
+
+  @@index([warehouseId, stockInDate])
+  @@index([wheatType])
+  @@map("stock_ins")
+}
+
+model StockInLine {
+  id           String  @id @default(cuid())
+  stockInId    String  @map("stock_in_id")
+  bagWeightKg  Decimal @map("bag_weight_kg") @db.Decimal(8, 3)
+  numberOfBags Int     @map("number_of_bags")
+  totalKg      Decimal @map("total_kg") @db.Decimal(14, 3)
+
+  stockIn StockIn @relation(fields: [stockInId], references: [id], onDelete: Cascade)
+
+  @@index([stockInId])
+  @@map("stock_in_lines")
+}
+
+model Dispatch {
+  id                       String       @id @default(cuid())
+  warehouseId              String       @map("warehouse_id")
+  wheatType                WheatType    @map("wheat_type")
+  challanNumber            String       @unique @map("challan_number")
+  requestedKg              Decimal      @map("requested_kg") @db.Decimal(14, 3)
+  releasedKg               Decimal      @map("released_kg") @db.Decimal(14, 3)
+  differenceKg             Decimal      @map("difference_kg") @db.Decimal(14, 3)
+  requestReference         String?      @map("request_reference")
+  requestDate              DateTime?    @map("request_date") @db.Date
+  overReleaseRemark        String?      @map("over_release_remark") @db.Text
+  destinationPlace         String       @map("destination_place")
+  destinationProvince      String       @map("destination_province")
+  destinationDistrict      String       @map("destination_district")
+  destinationAddress       String       @map("destination_address") @db.Text
+  receiverName             String       @map("receiver_name")
+  receiverPhone            String       @map("receiver_phone")
+  vehicleRegistration      String       @map("vehicle_registration")
+  vehicleType              String       @map("vehicle_type")
+  transporter              String
+  driverName               String       @map("driver_name")
+  driverCnic               String       @map("driver_cnic")
+  driverPhone              String       @map("driver_phone")
+  licenceNumber            String       @map("licence_number")
+  licenceExpiry            DateTime     @map("licence_expiry") @db.Date
+  plateVisibleConfirmed    Boolean      @map("plate_visible_confirmed")
+  totalBags                Int          @map("total_bags")
+  status                   RecordStatus @default(ACTIVE)
+  createdById              String       @map("created_by_id")
+  voidedById               String?      @map("voided_by_id")
+  voidedAt                 DateTime?    @map("voided_at")
+  voidReason               String?      @map("void_reason") @db.Text
+  createdAt                DateTime     @default(now()) @map("created_at")
+  updatedAt                DateTime     @updatedAt @map("updated_at")
+
+  warehouse Warehouse      @relation(fields: [warehouseId], references: [id])
+  createdBy User           @relation(fields: [createdById], references: [id])
+  voidedBy  User?          @relation("DispatchVoidedBy", fields: [voidedById], references: [id])
+  lines     DispatchLine[]
+
+  @@index([warehouseId, createdAt])
+  @@index([wheatType])
+  @@index([vehicleRegistration])
+  @@index([driverCnic])
+  @@index([destinationPlace])
+  @@map("dispatches")
+}
+
+model DispatchLine {
+  id           String  @id @default(cuid())
+  dispatchId   String  @map("dispatch_id")
+  bagWeightKg  Decimal @map("bag_weight_kg") @db.Decimal(8, 3)
+  numberOfBags Int     @map("number_of_bags")
+  totalKg      Decimal @map("total_kg") @db.Decimal(14, 3)
+
+  dispatch Dispatch @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+
+  @@index([dispatchId])
+  @@map("dispatch_lines")
+}
+
+model Recovery {
+  id                    String       @id @default(cuid())
+  warehouseId           String       @map("warehouse_id")
+  wheatType             WheatType    @map("wheat_type")
+  recoveryNumber        String       @unique @map("recovery_number")
+  recoveredFromName     String       @map("recovered_from_name")
+  recoveredFromFather   String       @map("recovered_from_father")
+  recoveredFromCnic     String       @map("recovered_from_cnic")
+  recoveredFromPhone    String       @map("recovered_from_phone")
+  recoveredFromAddress  String       @map("recovered_from_address") @db.Text
+  recoveryDate          DateTime     @map("recovery_date") @db.Date
+  place                 String
+  reason                String       @db.Text
+  firCaseNumber         String?      @map("fir_case_number")
+  recoveringOfficerName String       @map("recovering_officer_name")
+  remarks               String?      @db.Text
+  goodBags              Int          @map("good_bags")
+  goodKg                Decimal      @map("good_kg") @db.Decimal(14, 3)
+  damagedBags           Int          @map("damaged_bags")
+  damagedKg             Decimal      @map("damaged_kg") @db.Decimal(14, 3)
+  status                RecordStatus @default(ACTIVE)
+  createdById           String       @map("created_by_id")
+  reviewedAt            DateTime?    @map("reviewed_at")
+  reviewedById          String?      @map("reviewed_by_id")
+  voidedById            String?      @map("voided_by_id")
+  voidedAt              DateTime?    @map("voided_at")
+  voidReason            String?      @map("void_reason") @db.Text
+  createdAt             DateTime     @default(now()) @map("created_at")
+  updatedAt             DateTime     @updatedAt @map("updated_at")
+
+  warehouse  Warehouse      @relation(fields: [warehouseId], references: [id])
+  createdBy  User           @relation(fields: [createdById], references: [id])
+  reviewedBy User?          @relation("RecoveryReviewedBy", fields: [reviewedById], references: [id])
+  voidedBy   User?          @relation("RecoveryVoidedBy", fields: [voidedById], references: [id])
+  lines      RecoveryLine[]
+
+  @@index([warehouseId, recoveryDate])
+  @@index([wheatType])
+  @@index([recoveredFromCnic])
+  @@index([reviewedAt])
+  @@map("recoveries")
+}
+
+model RecoveryLine {
+  id           String         @id @default(cuid())
+  recoveryId   String         @map("recovery_id")
+  bagWeightKg  Decimal        @map("bag_weight_kg") @db.Decimal(8, 3)
+  numberOfBags Int            @map("number_of_bags")
+  totalKg      Decimal        @map("total_kg") @db.Decimal(14, 3)
+  condition    StockCondition
+
+  recovery Recovery @relation(fields: [recoveryId], references: [id], onDelete: Cascade)
+
+  @@index([recoveryId])
+  @@map("recovery_lines")
+}
+
+model Attachment {
+  id           String               @id @default(cuid())
+  entityType   AttachmentEntityType @map("entity_type")
+  entityId     String               @map("entity_id")
+  kind         AttachmentKind
+  storedPath   String               @map("stored_path")
+  originalName String               @map("original_name")
+  mimeType     String               @map("mime_type")
+  sizeBytes    Int                  @map("size_bytes")
+  uploadedById String               @map("uploaded_by_id")
+  createdAt    DateTime             @default(now()) @map("created_at")
+
+  uploadedBy User @relation(fields: [uploadedById], references: [id])
+
+  @@index([entityType, entityId])
+  @@map("attachments")
+}
+
+model Complaint {
+  id              String              @id @default(cuid())
+  warehouseId     String              @map("warehouse_id")
+  raisedById      String              @map("raised_by_id")
+  targetType      ComplaintTargetType @map("target_type")
+  targetId        String              @map("target_id")
+  description     String              @db.Text
+  correctValues   Json                @map("correct_values")
+  status          ComplaintStatus     @default(PENDING)
+  resolutionNote  String?             @map("resolution_note") @db.Text
+  rejectReason    String?             @map("reject_reason") @db.Text
+  resolvedById    String?             @map("resolved_by_id")
+  resolvedAt      DateTime?           @map("resolved_at")
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+
+  warehouse  Warehouse          @relation(fields: [warehouseId], references: [id])
+  raisedBy   User               @relation("ComplaintRaisedBy", fields: [raisedById], references: [id])
+  resolvedBy User?              @relation("ComplaintResolvedBy", fields: [resolvedById], references: [id])
+  messages   ComplaintMessage[]
+
+  @@index([warehouseId, status])
+  @@index([targetType, targetId])
+  @@map("complaints")
+}
+
+model ComplaintMessage {
+  id          String   @id @default(cuid())
+  complaintId String   @map("complaint_id")
+  userId      String   @map("user_id")
+  message     String   @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  complaint Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([complaintId, createdAt])
+  @@map("complaint_messages")
+}
+
+model AuditLog {
+  id         String      @id @default(cuid())
+  userId     String      @map("user_id")
+  action     AuditAction
+  entityType String      @map("entity_type")
+  entityId   String      @map("entity_id")
+  oldValues  Json?       @map("old_values")
+  newValues  Json?       @map("new_values")
+  reason     String?     @db.Text
+  createdAt  DateTime    @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("audit_logs")
+}

@@ -1,0 +1,93 @@
+import { notFound } from "next/navigation";
+import { io } from "next/cache";
+import { AppShell } from "@/components/app-shell";
+import { BrandMark } from "@/components/brand-mark";
+import { PrintButton } from "@/components/print-button";
+import { ButtonLink, Card, PageHeader } from "@/components/ui";
+import { requireAppUser } from "@/lib/dal";
+import { formatKarachiDateTime } from "@/lib/datetime";
+import { decimalString, formatKg } from "@/lib/decimal";
+import { getDispatchForUser } from "@/lib/queries";
+
+export const instant = false;
+
+export default async function GatePassPage(
+  props: PageProps<"/stock-out/[id]/gate-pass">,
+) {
+  await io();
+  const user = await requireAppUser();
+  const { id } = await props.params;
+  const dispatch = await getDispatchForUser(user, id);
+
+  if (!dispatch) {
+    notFound();
+  }
+
+  return (
+    <AppShell user={user} title="Gate pass">
+      <div className="no-print">
+        <PageHeader
+          eyebrow="Gate pass"
+          title={dispatch.challanNumber}
+          description="Print this pass for the truck leaving the warehouse."
+          actions={
+            <>
+              <ButtonLink href={`/stock-out/${dispatch.id}`} variant="secondary">
+                Back to Stock Out
+              </ButtonLink>
+              <PrintButton />
+            </>
+          }
+        />
+      </div>
+
+      <Card>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="section-kicker">MNFSR Wheat Discharge</p>
+            <h2 className="mt-2 text-2xl font-semibold">Gate pass</h2>
+            <p className="mt-1 text-sm text-muted">{dispatch.challanNumber}</p>
+          </div>
+          <BrandMark size={72} />
+        </div>
+        <dl className="mt-6 grid gap-4 md:grid-cols-2">
+          <Item label="Warehouse" value={`${dispatch.warehouse.name} (${dispatch.warehouse.code})`} />
+          <Item label="Date" value={formatKarachiDateTime(dispatch.createdAt)} />
+          <Item label="Wheat type" value={dispatch.wheatType === "LOCAL" ? "Local" : "Imported"} />
+          <Item label="Released" value={`${dispatch.totalBags} bags · ${formatKg(dispatch.releasedKg)}`} />
+          <Item label="Destination" value={`${dispatch.destinationPlace}, ${dispatch.destinationDistrict}, ${dispatch.destinationProvince}`} />
+          <Item label="Receiver" value={`${dispatch.receiverName} · ${dispatch.receiverPhone}`} />
+          <Item label="Vehicle" value={dispatch.vehicleRegistration} />
+          <Item label="Driver" value={`${dispatch.driverName} · ${dispatch.driverCnic}`} />
+        </dl>
+        <table className="data-table mt-6">
+          <thead>
+            <tr>
+              <th>Bag weight</th>
+              <th>Bags</th>
+              <th>Quantity</th>
+            </tr>
+          </thead>
+          <tbody>
+            {dispatch.lines.map((line) => (
+              <tr key={line.id}>
+                <td>{decimalString(line.bagWeightKg)} kg</td>
+                <td>{line.numberOfBags}</td>
+                <td>{formatKg(line.totalKg)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+    </AppShell>
+  );
+}
+
+function Item({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs font-medium tracking-wide text-muted uppercase">{label}</dt>
+      <dd className="mt-1 font-medium">{value}</dd>
+    </div>
+  );
+}
