@@ -14,6 +14,17 @@ export function hashSessionToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
+function cookieSecure() {
+  const configured = process.env.COOKIE_SECURE?.trim().toLowerCase();
+  if (configured === "true") {
+    return true;
+  }
+  if (configured === "false") {
+    return false;
+  }
+  return process.env.NODE_ENV === "production";
+}
+
 export function createSessionToken() {
   return randomBytes(32).toString("hex");
 }
@@ -35,7 +46,7 @@ export async function createSession(userId: string, ipAddress?: string, userAgen
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: cookieSecure(),
     sameSite: "lax",
     path: "/",
     expires: expiresAt,

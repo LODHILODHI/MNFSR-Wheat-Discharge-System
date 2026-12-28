@@ -57,3 +57,19 @@ A warehouse admin can raise a complaint against their Stock Out, recovery, or wa
 ## Time
 
 Timestamps are stored in UTC and displayed in Asia/Karachi.
+
+## Docker deployment
+
+The app and MySQL can run together with Docker Compose.
+
+```bash
+cp .env.docker.example .env
+# Edit .env and replace every placeholder password and SESSION_SECRET.
+docker compose up -d --build
+```
+
+On the deployment server, `sh deploy.sh` does the same after `.env` exists.
+
+The site listens on port `3000` by default. Open `http://SERVER_IP:3000` and sign in with `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD`. The first login forces a password change. Later container restarts keep the existing Super Admin password.
+
+Uploads and MySQL data stay in Docker volumes. `COOKIE_SECURE=false` is required while the server is reached over HTTP. Set it to `true` only after HTTPS is in front of the app.
