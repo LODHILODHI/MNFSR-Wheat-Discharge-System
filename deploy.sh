@@ -18,7 +18,7 @@ if [ ! -f .env ]; then
   admin_password="Mnfsr@$(random_hex 6)"
 
   cat > .env <<EOF
-APP_PORT=3000
+APP_PORT=80
 DATABASE_NAME=mnfsr_wheat_discharge
 DATABASE_USER=mnfsr
 DATABASE_PASSWORD=${db_password}
