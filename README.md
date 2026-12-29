@@ -68,7 +68,7 @@ cp .env.docker.example .env
 docker compose up -d --build
 ```
 
-On the deployment server, `sh deploy.sh` does the same after `.env` exists.
+On the deployment server, `sh deploy.sh` starts the stack. If `.env` is missing, the script creates one with generated secrets and prints the first Super Admin password.
 
 The site listens on port `3000` by default. Open `http://SERVER_IP:3000` and sign in with `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD`. The first login forces a password change. Later container restarts keep the existing Super Admin password.
 
