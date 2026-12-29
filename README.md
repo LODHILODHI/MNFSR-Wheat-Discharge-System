@@ -73,3 +73,5 @@ On the deployment server, `sh deploy.sh` starts the stack. If `.env` is missing,
 The site listens on port `3000` by default. Open `http://SERVER_IP:3000` and sign in with `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD`. The first login forces a password change. Later container restarts keep the existing Super Admin password.
 
 Uploads and MySQL data stay in Docker volumes. `COOKIE_SECURE=false` is required while the server is reached over HTTP. Set it to `true` only after HTTPS is in front of the app.
+
+A new push to the deployment server rebuilds and restarts the containers.
