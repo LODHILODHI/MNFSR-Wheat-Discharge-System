@@ -1,6 +1,5 @@
 import { io } from "next/cache";
 import { AppShell } from "@/components/app-shell";
-import { AutoSubmitSelect } from "@/components/auto-submit-select";
 import { ReportPreview } from "@/components/report-preview";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
@@ -30,7 +29,7 @@ export default async function ReportsPage(props: PageProps<"/reports">) {
 
   const searchParams = await props.searchParams;
   const filters = parseReportFilters(user, searchParams);
-  const [report, warehouses, passcoReports] = await Promise.all([
+  const [report, warehouses] = await Promise.all([
     buildReport(user, filters),
     user.role === "SUPER_ADMIN"
       ? prisma.warehouse.findMany({
@@ -38,12 +37,7 @@ export default async function ReportsPage(props: PageProps<"/reports">) {
           select: { id: true, code: true, name: true },
         })
       : Promise.resolve([]),
-    prisma.passcoStockReport.findMany({
-      orderBy: { stockDate: "desc" },
-      select: { id: true, stockDate: true, source: true },
-    }),
   ]);
-  const selectedPasscoReportId = filters.reportId ?? passcoReports[0]?.id ?? "";
   const query = reportQuery(filters);
 
   return (
@@ -93,20 +87,6 @@ export default async function ReportsPage(props: PageProps<"/reports">) {
 
       <form className="card mb-5 grid gap-3 p-5 md:grid-cols-2 xl:grid-cols-6" method="get">
         <input type="hidden" name="type" value={filters.type} />
-        {filters.type === "passco" || filters.type === "match" || filters.type === "full" ? (
-          <label className="text-sm">
-            <span className="mb-1 block text-xs font-semibold tracking-[0.08em] text-muted uppercase">
-              PASSCO report
-            </span>
-            <AutoSubmitSelect name="reportId" defaultValue={selectedPasscoReportId}>
-              {passcoReports.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.stockDate.toISOString().slice(0, 10)} · {item.source}
-                </option>
-              ))}
-            </AutoSubmitSelect>
-          </label>
-        ) : null}
         {user.role === "SUPER_ADMIN" ? (
           <label className="text-sm">
             <span className="mb-1 block text-xs font-semibold tracking-[0.08em] text-muted uppercase">

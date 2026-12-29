@@ -361,36 +361,20 @@ async function seedPasscoStock(prisma: PrismaClient, superAdminId: string) {
   const report = loadPasscoReport();
   assertReport(report);
 
-  const stockDate = dateOnly(report.stock_date);
-  const existingReport = await prisma.passcoStockReport.findUnique({
-    where: { stockDate },
-    include: { zones: true },
-  });
-
-  if (existingReport?.zones.length === report.zones.length) {
-    console.log("PASSCO zone-wise stock report already exists. Skipping real-data seed.");
-    return;
-  }
-
   const marker = await prisma.warehouse.findUnique({
     where: { code: PASSCO_MARKER_CODE },
   });
 
-  if (!marker) {
-    await clearOperationalData(prisma);
-    await createPasscoWarehouses(prisma, report, superAdminId);
-    console.log(
-      `Seeded ${report.zones.length} PASSCO zones with closing stock dated ${report.stock_date}.`,
-    );
+  if (marker) {
+    console.log("PASSCO warehouses already exist. Skipping real-data seed.");
+    return;
   }
 
-  if (existingReport) {
-    await prisma.passcoStockReport.delete({ where: { id: existingReport.id } });
-  }
-
+  await clearOperationalData(prisma);
+  await createPasscoWarehouses(prisma, report, superAdminId);
   await storePasscoReport(prisma, report);
   console.log(
-    `Stored the full PASSCO zone-wise wheat stock report dated ${report.stock_date}.`,
+    `Seeded ${report.zones.length} PASSCO zones with closing stock dated ${report.stock_date}.`,
   );
 }
 

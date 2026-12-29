@@ -9,10 +9,26 @@ import { listRecoveryWarehouses } from "@/lib/queries";
 
 export const instant = false;
 
-export default async function NewRecoveryPage() {
+function requestedWarehouseId(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export default async function NewRecoveryPage(props: PageProps<"/recovery/new">) {
   await io();
   const user = await requireAppUser();
+  const searchParams = await props.searchParams;
   const warehouses = await listRecoveryWarehouses(user);
+  const requestedId = requestedWarehouseId(searchParams.warehouseId);
+  const lockedWarehouseId =
+    user.role === "ADMIN"
+      ? user.warehouseId ?? undefined
+      : warehouses.some((warehouse) => warehouse.id === requestedId)
+        ? requestedId
+        : undefined;
+  const backHref =
+    lockedWarehouseId && user.role === "SUPER_ADMIN"
+      ? `/warehouses/${lockedWarehouseId}`
+      : "/recovery";
 
   return (
     <AppShell user={user} title="New recovery">
@@ -21,8 +37,10 @@ export default async function NewRecoveryPage() {
         title="Record recovery"
         description="Enter the recovered wheat, the person it came from, and the recovery details. Good bags add stock. Damaged bags stay separate."
         actions={
-          <ButtonLink href="/recovery" variant="secondary">
-            Back to Recovery
+          <ButtonLink href={backHref} variant="secondary">
+            {lockedWarehouseId && user.role === "SUPER_ADMIN"
+              ? "Back to warehouse"
+              : "Back to Recovery"}
           </ButtonLink>
         }
       />
@@ -35,7 +53,7 @@ export default async function NewRecoveryPage() {
         </div>
       ) : (
         <RecoveryForm
-          lockedWarehouseId={user.role === "ADMIN" ? user.warehouseId ?? undefined : undefined}
+          lockedWarehouseId={lockedWarehouseId}
           today={todayInKarachi()}
           warehouses={warehouses.map((warehouse) => ({
             id: warehouse.id,

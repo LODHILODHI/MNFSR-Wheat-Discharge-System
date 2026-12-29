@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import type { SessionUser } from "@/lib/dal";
 import { assertWarehouseAccess, scopedWarehouseId } from "@/lib/dal";
 import { Prisma } from "../generated/prisma/client";
-import { kgToMt, mtToKg, toDecimal } from "@/lib/decimal";
+import { kgToMt, toDecimal } from "@/lib/decimal";
 
 const passcoZoneInclude = {
   orderBy: { srNo: "asc" as const },
@@ -41,37 +41,32 @@ export async function listPasscoReports() {
   });
 }
 
-export async function getLatestPasscoReport() {
+export async function getCanonicalPasscoReport() {
   return prisma.passcoStockReport.findFirst({
-    orderBy: { stockDate: "desc" },
+    orderBy: { stockDate: "asc" },
     select: {
       id: true,
       stockDate: true,
       source: true,
-      zones: {
-        select: {
-          warehouseId: true,
-          closingLocal: true,
-          closingImported: true,
-          closingTotal: true,
-        },
-      },
     },
   });
 }
 
 export async function getPasscoStockReport(reportId?: string | null) {
-  if (reportId) {
-    return prisma.passcoStockReport.findUnique({
-      where: { id: reportId },
-      include: { zones: passcoZoneInclude },
-    });
-  }
-
-  return prisma.passcoStockReport.findFirst({
-    orderBy: { stockDate: "desc" },
+  const canonical = await prisma.passcoStockReport.findFirst({
+    orderBy: { stockDate: "asc" },
     include: { zones: passcoZoneInclude },
   });
+
+  if (!canonical) {
+    return null;
+  }
+
+  if (reportId && reportId !== canonical.id) {
+    return null;
+  }
+
+  return canonical;
 }
 
 export async function getPasscoStockReportForUser(
@@ -98,12 +93,19 @@ export async function getPasscoStockReportForUser(
 }
 
 export async function getPasscoZoneForWarehouse(warehouseId: string, reportId?: string | null) {
+  const canonicalId = (await getCanonicalPasscoReport())?.id;
+  if (!canonicalId) {
+    return null;
+  }
+  if (reportId && reportId !== canonicalId) {
+    return null;
+  }
+
   return prisma.passcoZonePosition.findFirst({
     where: {
       warehouseId,
-      ...(reportId ? { reportId } : {}),
+      reportId: canonicalId,
     },
-    orderBy: { report: { stockDate: "desc" } },
     include: {
       report: true,
     },
@@ -289,11 +291,20 @@ export async function getStockInForUser(user: SessionUser, stockInId: string) {
   return { ...stockIn, attachments };
 }
 
-export async function listDispatchesForUser(user: SessionUser) {
-  const warehouseId = scopedWarehouseId(user);
+function resolveListWarehouseId(user: SessionUser, warehouseId?: string) {
+  if (warehouseId) {
+    assertWarehouseAccess(user, warehouseId);
+    return warehouseId;
+  }
+
+  return scopedWarehouseId(user);
+}
+
+export async function listDispatchesForUser(user: SessionUser, warehouseId?: string) {
+  const scopedId = resolveListWarehouseId(user, warehouseId);
 
   return prisma.dispatch.findMany({
-    where: warehouseId ? { warehouseId } : undefined,
+    where: scopedId ? { warehouseId: scopedId } : undefined,
     orderBy: { createdAt: "desc" },
     include: {
       warehouse: { select: { id: true, name: true, code: true } },
@@ -348,11 +359,11 @@ export async function listGoodStockForDispatch(user: SessionUser) {
   });
 }
 
-export async function listRecoveriesForUser(user: SessionUser) {
-  const warehouseId = scopedWarehouseId(user);
+export async function listRecoveriesForUser(user: SessionUser, warehouseId?: string) {
+  const scopedId = resolveListWarehouseId(user, warehouseId);
 
   const recoveries = await prisma.recovery.findMany({
-    where: warehouseId ? { warehouseId } : undefined,
+    where: scopedId ? { warehouseId: scopedId } : undefined,
     orderBy: [{ createdAt: "desc" }],
     include: {
       warehouse: { select: { id: true, name: true, code: true } },
@@ -458,11 +469,11 @@ export async function listRecoveryWarehouses(user: SessionUser) {
   });
 }
 
-export async function listComplaintsForUser(user: SessionUser) {
-  const warehouseId = scopedWarehouseId(user);
+export async function listComplaintsForUser(user: SessionUser, warehouseId?: string) {
+  const scopedId = resolveListWarehouseId(user, warehouseId);
 
   return prisma.complaint.findMany({
-    where: warehouseId ? { warehouseId } : undefined,
+    where: scopedId ? { warehouseId: scopedId } : undefined,
     orderBy: [{ status: "asc" }, { createdAt: "desc" }],
     include: {
       warehouse: { select: { id: true, name: true, code: true } },
@@ -754,43 +765,11 @@ export async function getDashboardStats(user: SessionUser) {
     }),
   ]);
 
-  const liveStock = sumStock(balances);
-  const latestPassco = await getLatestPasscoReport();
-  const latestByWarehouse = new Map(
-    (latestPassco?.zones ?? [])
-      .filter((zone) => zone.warehouseId)
-      .map((zone) => [zone.warehouseId as string, zone]),
-  );
-  const liveByWarehouse = new Map<string, ReturnType<typeof sumStock>>();
-  for (const warehouse of warehouseRows) {
-    liveByWarehouse.set(
-      warehouse.id,
-      sumStock(balances.filter((balance) => balance.warehouseId === warehouse.id)),
-    );
-  }
-
-  const stock = {
-    localKg: new Prisma.Decimal(0),
-    importedKg: new Prisma.Decimal(0),
-    damagedKg: liveStock.damagedKg,
-    totalKg: new Prisma.Decimal(0),
-  };
+  const stock = sumStock(balances);
   const stockByWarehouse = new Map<string, Prisma.Decimal>();
-  for (const warehouse of warehouseRows) {
-    const live = liveByWarehouse.get(warehouse.id) ?? sumStock([]);
-    const zone = latestByWarehouse.get(warehouse.id);
-    const localKg = zone ? mtToKg(zone.closingLocal) : live.localKg;
-    const importedKg = zone ? mtToKg(zone.closingImported) : live.importedKg;
-    const totalKg = zone ? mtToKg(zone.closingTotal) : live.totalKg;
-    stock.localKg = stock.localKg.add(localKg);
-    stock.importedKg = stock.importedKg.add(importedKg);
-    stock.totalKg = stock.totalKg.add(totalKg);
-    stockByWarehouse.set(warehouse.id, totalKg);
-  }
-  if (warehouseRows.length === 0) {
-    stock.localKg = liveStock.localKg;
-    stock.importedKg = liveStock.importedKg;
-    stock.totalKg = liveStock.totalKg;
+  for (const balance of balances) {
+    const current = stockByWarehouse.get(balance.warehouseId) ?? new Prisma.Decimal(0);
+    stockByWarehouse.set(balance.warehouseId, current.add(balance.quantityKg));
   }
 
   return {

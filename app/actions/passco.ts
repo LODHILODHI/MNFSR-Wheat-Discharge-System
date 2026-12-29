@@ -43,65 +43,10 @@ function fieldErrors(errors: Record<string, string | undefined>) {
 
 export async function createPasscoReportAction(
   _prev: PasscoFormState,
-  formData: FormData,
+  _formData: FormData,
 ): Promise<PasscoFormState> {
-  const user = await requireSuperAdmin();
-  const parsed = passcoReportSchema.safeParse({
-    source: formData.get("source") || PASSCO_SOURCE,
-    stockDate: formData.get("stockDate"),
-    openingCarriedFrom: formData.get("openingCarriedFrom"),
-  });
-
-  if (!parsed.success) {
-    return { errors: parsed.error.flatten().fieldErrors };
-  }
-
-  const stockDate = dateOnlyUtc(parsed.data.stockDate);
-  const existing = await prisma.passcoStockReport.findUnique({
-    where: { stockDate },
-    select: { id: true },
-  });
-  if (existing) {
-    return { errors: { stockDate: ["A PASSCO report already exists for this stock date."] } };
-  }
-
-  const zeros = calculatePasscoFigures({
-    openingLocal: "0",
-    openingImported: "0",
-    shortageTheftLocal: "0",
-    shortageTheftImported: "0",
-    damagedPcsirUnfitLocal: "0",
-    damagedPcsirUnfitImported: "0",
-    damagedFloodLocal: "0",
-    damagedFloodImported: "0",
-    deterioratedLocal: "0",
-    deterioratedImported: "0",
-    dispatchLocal: "0",
-    dispatchImported: "0",
-  });
-
-  const report = await prisma.passcoStockReport.create({
-    data: {
-      source: parsed.data.source,
-      stockDate,
-      openingCarriedFrom: dateOnlyUtc(parsed.data.openingCarriedFrom),
-      unit: PASSCO_UNIT,
-      totalLossesFormula: PASSCO_LOSSES_FORMULA,
-      closingFormula: PASSCO_CLOSING_FORMULA,
-      ...zeros,
-    },
-  });
-
-  await writeAuditLog({
-    userId: user.id,
-    action: "CREATE",
-    entityType: "passco_report",
-    entityId: report.id,
-    newValues: parsed.data,
-  });
-
-  revalidatePassco(report.id);
-  redirect(`/passco/${report.id}`);
+  await requireSuperAdmin();
+  return { message: "PASSCO report is closed. Stock changes come from Stock Out and Recovery." };
 }
 
 export async function updatePasscoReportAction(
@@ -118,6 +63,14 @@ export async function updatePasscoReportAction(
 
   if (!parsed.success) {
     return { errors: parsed.error.flatten().fieldErrors };
+  }
+
+  const canonical = await prisma.passcoStockReport.findFirst({
+    orderBy: { stockDate: "asc" },
+    select: { id: true },
+  });
+  if (!canonical || canonical.id !== reportId) {
+    return { message: "Only the stored PASSCO report can be edited." };
   }
 
   const report = await prisma.passcoStockReport.findUnique({ where: { id: reportId } });
@@ -187,7 +140,11 @@ export async function savePasscoZoneAction(
     return { errors: fieldErrors(parsedInputs.errors) };
   }
 
-  const [report, warehouse] = await Promise.all([
+  const [canonical, report, warehouse] = await Promise.all([
+    prisma.passcoStockReport.findFirst({
+      orderBy: { stockDate: "asc" },
+      select: { id: true },
+    }),
     prisma.passcoStockReport.findUnique({ where: { id: reportId }, select: { id: true } }),
     prisma.warehouse.findUnique({
       where: { id: warehouseId },
@@ -195,8 +152,8 @@ export async function savePasscoZoneAction(
     }),
   ]);
 
-  if (!report) {
-    return { message: "PASSCO report not found." };
+  if (!canonical || canonical.id !== reportId || !report) {
+    return { message: "Only the stored PASSCO report can be edited." };
   }
   if (!warehouse) {
     return { message: "Warehouse not found." };
@@ -281,6 +238,14 @@ export async function deletePasscoZoneAction(formData: FormData) {
     redirect("/passco");
   }
 
+  const canonical = await prisma.passcoStockReport.findFirst({
+    orderBy: { stockDate: "asc" },
+    select: { id: true },
+  });
+  if (!canonical || canonical.id !== zone.reportId) {
+    redirect("/passco");
+  }
+
   try {
     assertWarehouseAccess(user, zone.warehouseId);
   } catch {
@@ -306,27 +271,12 @@ export async function deletePasscoZoneAction(formData: FormData) {
 }
 
 export async function deletePasscoReportAction(formData: FormData) {
-  const user = await requireSuperAdmin();
+  await requireSuperAdmin();
   const reportId = String(formData.get("reportId") ?? "");
   const report = await prisma.passcoStockReport.findUnique({
     where: { id: reportId },
-    select: { id: true, stockDate: true },
+    select: { id: true },
   });
 
-  if (!report) {
-    redirect("/passco");
-  }
-
-  await prisma.passcoStockReport.delete({ where: { id: reportId } });
-  await writeAuditLog({
-    userId: user.id,
-    action: "UPDATE",
-    entityType: "passco_report",
-    entityId: reportId,
-    reason: "PASSCO report deleted",
-    oldValues: { stockDate: report.stockDate.toISOString().slice(0, 10) },
-  });
-
-  revalidatePassco();
-  redirect("/passco");
+  redirect(report ? `/passco/${report.id}` : "/passco");
 }

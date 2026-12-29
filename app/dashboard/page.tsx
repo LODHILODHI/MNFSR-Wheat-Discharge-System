@@ -7,8 +7,7 @@ import { ButtonLink, Card, HeroBanner, StatCard, StatusBadge } from "@/component
 import { requireAppUser } from "@/lib/dal";
 import { formatKarachiDate, formatKarachiDateTime } from "@/lib/datetime";
 import { formatKg, formatKgAsMt } from "@/lib/decimal";
-import { currentFiguresFromPassco, remainingCapacityKg } from "@/lib/passco-display";
-import { getDashboardStats, getLatestPasscoReport } from "@/lib/queries";
+import { getDashboardStats } from "@/lib/queries";
 
 export const instant = false;
 
@@ -16,20 +15,11 @@ export default async function DashboardPage() {
   await io();
   const user = await requireAppUser();
   const stats = await getDashboardStats(user);
-  const latestPassco = user.role === "ADMIN" ? await getLatestPasscoReport() : null;
 
   if (user.role === "ADMIN") {
     const adminStats = stats?.scope === "admin" ? stats : null;
     const warehouse = adminStats?.warehouse ?? null;
     const overview = adminStats?.overview ?? null;
-    const latestZone = latestPassco?.zones.find((zone) => zone.warehouseId === warehouse?.id);
-    const displayStock = overview
-      ? currentFiguresFromPassco(latestZone, overview.totals)
-      : null;
-    const displayRemainingKg =
-      warehouse && displayStock
-        ? remainingCapacityKg(warehouse.capacityMt, displayStock.totalKg)
-        : null;
     const recentDispatches = adminStats?.recentDispatches ?? [];
     const recentStockIns = adminStats?.recentStockIns ?? [];
     const pendingComplaints = adminStats?.pendingComplaints ?? 0;
@@ -69,15 +59,15 @@ export default async function DashboardPage() {
           <div className="mt-4">
             <SetupCallout href="/warehouse/setup" warehouseName={warehouse.name} />
           </div>
-        ) : overview && displayStock ? (
+        ) : overview ? (
           <div className="mt-4 space-y-4">
             <StockSummaryCards
               capacityMt={warehouse.capacityMt}
-              localKg={displayStock.localKg}
-              importedKg={displayStock.importedKg}
-              damagedKg={displayStock.damagedKg}
-              totalKg={displayStock.totalKg}
-              remainingKg={displayRemainingKg}
+              localKg={overview.totals.localKg}
+              importedKg={overview.totals.importedKg}
+              damagedKg={overview.totals.damagedKg}
+              totalKg={overview.totals.totalKg}
+              remainingKg={overview.remainingKg}
             />
 
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -87,7 +77,9 @@ export default async function DashboardPage() {
               <StatCard
                 compact
                 label="Good stock on hand"
-                value={formatKgAsMt(displayStock.localKg.add(displayStock.importedKg))}
+                value={formatKgAsMt(
+                  overview.totals.localKg.add(overview.totals.importedKg),
+                )}
                 tone="teal"
               />
             </div>
@@ -277,7 +269,7 @@ export default async function DashboardPage() {
       <HeroBanner
         eyebrow="Super Admin"
         title="Admin overview"
-        description="Warehouse stock follows the latest PASSCO report. Dispatch and complaint figures stay on the live records."
+        description="Live warehouse, stock, dispatch, and complaint figures from the current records."
       >
         <CreateWarehouseButton variant="light" />
         <ButtonLink href="/recovery" variant="light">
@@ -322,7 +314,7 @@ export default async function DashboardPage() {
           <div className="mb-3 flex items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-semibold">Warehouse stock</h3>
-              <p className="text-sm text-muted">Latest PASSCO closing for each warehouse.</p>
+              <p className="text-sm text-muted">Current on-hand quantity for each warehouse.</p>
             </div>
             <ButtonLink href="/warehouses" variant="secondary">
               View all

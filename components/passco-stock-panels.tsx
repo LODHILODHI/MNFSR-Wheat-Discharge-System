@@ -168,12 +168,7 @@ export function PasscoWarehousePosition({
     <div className="space-y-4">
       <PasscoReportHeader report={report} />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <TotalTile label="Opening" value={metricValue(zone, "opening", "Total")} tone="bg-[#e8f6ee]" />
-        <TotalTile label="Total losses" value={metricValue(zone, "totalLosses", "Total")} tone="bg-[#fff4df]" />
-        <TotalTile label="Dispatch" value={metricValue(zone, "dispatch", "Total")} tone="bg-[#e5f4f8]" />
-        <TotalTile label="Closing" value={metricValue(zone, "closing", "Total")} tone="bg-[#dff3e7]" />
-      </div>
+      <PasscoSummaryTiles zone={zone} />
 
       <div className="table-wrap overflow-x-auto">
         <div className="border-b border-line px-5 py-4">
@@ -208,6 +203,17 @@ export function PasscoWarehousePosition({
         title={`${zone.zone} calculation`}
         check={buildPasscoCalculationCheck(zone)}
       />
+    </div>
+  );
+}
+
+export function PasscoSummaryTiles({ zone }: { zone: PasscoPositionRow }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <TotalTile label="Opening" value={metricValue(zone, "opening", "Total")} tone="bg-[#e8f6ee]" />
+      <TotalTile label="Total losses" value={metricValue(zone, "totalLosses", "Total")} tone="bg-[#fff4df]" />
+      <TotalTile label="Dispatch" value={metricValue(zone, "dispatch", "Total")} tone="bg-[#e5f4f8]" />
+      <TotalTile label="Closing" value={metricValue(zone, "closing", "Total")} tone="bg-[#dff3e7]" />
     </div>
   );
 }

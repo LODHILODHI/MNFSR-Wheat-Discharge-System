@@ -42,7 +42,7 @@ export const REPORT_OPTIONS: Array<{
   {
     type: "match",
     label: "Current vs PASSCO",
-    description: "Latest PASSCO figures compared with the selected report closing.",
+    description: "Match live current stock with the PASSCO closing.",
   },
   {
     type: "ledger",
@@ -389,15 +389,14 @@ async function buildCurrentStock(filters: ReportFilters): Promise<ReportSheet[]>
 }
 
 async function resolvePasscoReportId(filters: ReportFilters) {
-  if (filters.reportId) {
-    return filters.reportId;
-  }
-
-  const latest = await prisma.passcoStockReport.findFirst({
-    orderBy: { stockDate: "desc" },
+  const canonical = await prisma.passcoStockReport.findFirst({
+    orderBy: { stockDate: "asc" },
     select: { id: true },
   });
-  return latest?.id ?? null;
+  if (filters.reportId && filters.reportId === canonical?.id) {
+    return filters.reportId;
+  }
+  return canonical?.id ?? null;
 }
 
 async function buildPassco(filters: ReportFilters): Promise<ReportSheet[]> {
@@ -557,7 +556,7 @@ async function buildPassco(filters: ReportFilters): Promise<ReportSheet[]> {
 
 async function buildMatch(filters: ReportFilters): Promise<ReportSheet[]> {
   const reportId = await resolvePasscoReportId(filters);
-  const [warehouses, zones, latestReport] = await Promise.all([
+  const [warehouses, zones] = await Promise.all([
     loadWarehouses(filters),
     prisma.passcoZonePosition.findMany({
       where: {
@@ -566,34 +565,16 @@ async function buildMatch(filters: ReportFilters): Promise<ReportSheet[]> {
       },
       include: { warehouse: { select: { code: true, name: true } } },
     }),
-    prisma.passcoStockReport.findFirst({
-      orderBy: { stockDate: "desc" },
-      select: {
-        zones: {
-          where: filters.warehouseId ? { warehouseId: filters.warehouseId } : undefined,
-          select: {
-            warehouseId: true,
-            closingLocal: true,
-            closingImported: true,
-            closingTotal: true,
-          },
-        },
-      },
-    }),
   ]);
 
   const zoneByWarehouse = new Map(zones.map((zone) => [zone.warehouseId, zone]));
-  const latestByWarehouse = new Map(
-    (latestReport?.zones ?? []).map((zone) => [zone.warehouseId, zone]),
-  );
 
   const rows = warehouses.map((warehouse) => {
     const totals = stockTotals(warehouse.stockBalances);
     const zone = zoneByWarehouse.get(warehouse.id);
-    const latestZone = latestByWarehouse.get(warehouse.id);
-    const currentLocal = latestZone ? decimalString(latestZone.closingLocal) : mt(totals.localKg);
-    const currentImported = latestZone ? decimalString(latestZone.closingImported) : mt(totals.importedKg);
-    const currentTotal = latestZone ? decimalString(latestZone.closingTotal) : mt(totals.totalKg);
+    const currentLocal = mt(totals.localKg);
+    const currentImported = mt(totals.importedKg);
+    const currentTotal = mt(totals.totalKg);
     const closingLocal = zone ? decimalString(zone.closingLocal) : "";
     const closingImported = zone ? decimalString(zone.closingImported) : "";
     const closingTotal = zone ? decimalString(zone.closingTotal) : "";

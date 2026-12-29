@@ -1,17 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { io } from "next/cache";
-import { deletePasscoReportAction, deletePasscoZoneAction } from "@/app/actions/passco";
+import { deletePasscoZoneAction } from "@/app/actions/passco";
 import { AppShell } from "@/components/app-shell";
 import { PasscoCollapsibleZones } from "@/components/passco-collapsible-zones";
 import { PASSCO_METRICS, PasscoReportHeader, PasscoWarehousePosition } from "@/components/passco-stock-panels";
-import { PasscoReportPicker } from "@/components/passco-report-picker";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
 import { decimalString } from "@/lib/decimal";
 import { buildPasscoCalculationCheck } from "@/lib/passco-check";
-import { getPasscoStockReportForUser, listPasscoReports } from "@/lib/queries";
+import { getCanonicalPasscoReport, getPasscoStockReportForUser } from "@/lib/queries";
 
 export const instant = false;
 
@@ -31,10 +30,12 @@ export default async function PasscoReportDetailPage(
     );
   }
 
-  const [report, reports] = await Promise.all([
-    getPasscoStockReportForUser(user, id),
-    listPasscoReports(),
-  ]);
+  const canonical = await getCanonicalPasscoReport();
+  if (canonical && canonical.id !== id) {
+    notFound();
+  }
+
+  const report = await getPasscoStockReportForUser(user, id);
 
   if (!report) {
     notFound();
@@ -55,12 +56,9 @@ export default async function PasscoReportDetailPage(
       <PageHeader
         eyebrow="PASSCO"
         title={report.source}
-        description="Choose a dated report to view its figures, calculation, and download."
+        description="This is the stored PASSCO report. Current stock changes only through Stock Out and Recovery."
         actions={
           <>
-            <ButtonLink href="/passco" variant="secondary">
-              All reports
-            </ButtonLink>
             <ButtonLink href={`/api/reports/export?${downloadQuery.toString()}&format=csv`} variant="secondary">
               Download CSV
             </ButtonLink>
@@ -78,16 +76,6 @@ export default async function PasscoReportDetailPage(
           </>
         }
       />
-
-      <div className="card mb-5 p-4">
-        <PasscoReportPicker
-          currentId={report.id}
-          reports={reports.map((item) => ({
-            id: item.id,
-            label: `${item.stockDate.toISOString().slice(0, 10)} · ${item.source}`,
-          }))}
-        />
-      </div>
 
       <div className="space-y-5">
         <PasscoReportHeader report={report} />
@@ -175,12 +163,6 @@ export default async function PasscoReportDetailPage(
               </div>
             </Card>
 
-            <form action={deletePasscoReportAction}>
-              <input type="hidden" name="reportId" value={report.id} />
-              <ConfirmSubmitButton message="Delete this whole PASSCO report and every warehouse figure on it?">
-                Delete this report
-              </ConfirmSubmitButton>
-            </form>
           </>
         )}
       </div>

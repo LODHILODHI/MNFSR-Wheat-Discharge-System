@@ -4,7 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { PasscoReportForm } from "@/components/passco-report-form";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/dal";
-import { getPasscoStockReport } from "@/lib/queries";
+import { getCanonicalPasscoReport, getPasscoStockReport } from "@/lib/queries";
 
 export const instant = false;
 
@@ -14,7 +14,8 @@ export default async function EditPasscoReportPage(
   await io();
   const user = await requireSuperAdmin();
   const { id } = await props.params;
-  const report = await getPasscoStockReport(id);
+  const canonical = await getCanonicalPasscoReport();
+  const report = canonical?.id === id ? await getPasscoStockReport(id) : null;
 
   if (!report) {
     notFound();

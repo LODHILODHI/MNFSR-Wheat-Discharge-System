@@ -5,7 +5,7 @@ import { PasscoZoneForm } from "@/components/passco-zone-form";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { assertWarehouseAccess, requireAppUser } from "@/lib/dal";
 import { decimalString } from "@/lib/decimal";
-import { getPasscoStockReportForUser, getPasscoZoneForUser } from "@/lib/queries";
+import { getCanonicalPasscoReport, getPasscoStockReportForUser, getPasscoZoneForUser } from "@/lib/queries";
 import { prisma } from "@/lib/prisma";
 import { PASSCO_INPUT_FIELDS, type PasscoInputFigures } from "@/lib/passco-calc";
 
@@ -18,6 +18,11 @@ export default async function PasscoWarehouseFiguresPage(
   const user = await requireAppUser();
   const { id } = await props.params;
   const searchParams = await props.searchParams;
+  const canonical = await getCanonicalPasscoReport();
+  if (!canonical || canonical.id !== id) {
+    notFound();
+  }
+
   const report = await getPasscoStockReportForUser(user, id);
 
   if (!report) {

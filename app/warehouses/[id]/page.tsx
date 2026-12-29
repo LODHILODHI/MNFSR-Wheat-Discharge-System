@@ -9,17 +9,19 @@ import {
   StockLedgerTable,
   StockSummaryCards,
 } from "@/components/stock-panels";
-import { PasscoReportPicker } from "@/components/passco-report-picker";
-import { PasscoWarehousePosition } from "@/components/passco-stock-panels";
-import { Tabs } from "@/components/tabs";
+import { CollapsiblePasscoSection } from "@/components/collapsible-passco-section";
+import { PasscoSummaryTiles, PasscoWarehousePosition } from "@/components/passco-stock-panels";
+import { WarehouseTabs } from "@/components/warehouse-tabs";
 import { ButtonLink, Card, PageHeader, StatusBadge } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/dal";
-import { currentFiguresFromPassco, remainingCapacityKg } from "@/lib/passco-display";
 import {
+  getCanonicalPasscoReport,
   getPasscoZoneForUser,
   getWarehouseForUser,
   getWarehouseStockOverview,
-  listPasscoReports,
+  listComplaintsForUser,
+  listDispatchesForUser,
+  listRecoveriesForUser,
 } from "@/lib/queries";
 
 export const instant = false;
@@ -39,33 +41,16 @@ export default async function WarehouseDetailPage(
   const activeAdmin = warehouse.users.find(
     (admin) => admin.isActive && admin.activeWarehouseId === warehouse.id,
   );
-  const searchParams = await props.searchParams;
-  const requestedReportId = Array.isArray(searchParams.reportId)
-    ? searchParams.reportId[0]
-    : searchParams.reportId;
-  const passcoReports = await listPasscoReports();
-  const selectedReportId =
-    requestedReportId && passcoReports.some((item) => item.id === requestedReportId)
-      ? requestedReportId
-      : passcoReports[0]?.id;
-  const [overview, passcoZone] = await Promise.all([
+  const passcoReport = await getCanonicalPasscoReport();
+  const [overview, passcoZone, dispatches, recoveries, complaints] = await Promise.all([
     getWarehouseStockOverview(warehouse.id),
-    selectedReportId
-      ? getPasscoZoneForUser(user, warehouse.id, selectedReportId)
+    passcoReport
+      ? getPasscoZoneForUser(user, warehouse.id, passcoReport.id)
       : Promise.resolve(null),
+    listDispatchesForUser(user, warehouse.id),
+    listRecoveriesForUser(user, warehouse.id),
+    listComplaintsForUser(user, warehouse.id),
   ]);
-  const selectedReport = passcoReports.find((item) => item.id === selectedReportId);
-  const reportOptions = passcoReports.map((item) => ({
-    id: item.id,
-    label: `${item.stockDate.toISOString().slice(0, 10)} · ${item.source}`,
-  }));
-  const displayStock = currentFiguresFromPassco(passcoZone, overview.totals);
-  const displayRemainingKg = remainingCapacityKg(warehouse.capacityMt, displayStock.totalKg);
-  const currentSourceNote = selectedReport
-    ? displayStock.fromReport
-      ? `Local, imported, and total follow the ${selectedReport.stockDate.toISOString().slice(0, 10)} PASSCO report. The latest report opens by default.`
-      : `This warehouse is not on the ${selectedReport.stockDate.toISOString().slice(0, 10)} PASSCO report, so live warehouse stock is shown.`
-    : "Real live stock now in this warehouse.";
 
   return (
     <AppShell user={user} title={warehouse.code} wide>
@@ -85,129 +70,103 @@ export default async function WarehouseDetailPage(
         }
       />
 
-      {!warehouse.setupCompletedAt ? (
-        <div className="mb-6">
-          <SetupCallout
-            href={`/warehouses/${warehouse.id}/setup`}
-            warehouseName={warehouse.name}
-          />
-        </div>
-      ) : (
-        <div className="mb-6">
-          <Tabs
-            defaultTab={
-              (Array.isArray(searchParams.tab) ? searchParams.tab[0] : searchParams.tab) === "passco"
-                ? "passco"
-                : "current"
-            }
-            tabs={[
-              {
-                id: "current",
-                label: "Current stock",
-                hint: currentSourceNote,
-                content: (
-                  <div className="space-y-6">
-                    <StockSummaryCards
-                      capacityMt={warehouse.capacityMt}
-                      localKg={displayStock.localKg}
-                      importedKg={displayStock.importedKg}
-                      damagedKg={displayStock.damagedKg}
-                      totalKg={displayStock.totalKg}
-                      remainingKg={displayRemainingKg}
-                    />
-                    {passcoReports.length > 0 ? (
-                      <PasscoReportPicker
-                        currentId={selectedReportId ?? ""}
-                        hrefPattern={`/warehouses/${warehouse.id}?tab=current&reportId=:id`}
-                        reports={reportOptions}
-                      />
-                    ) : null}
-                    <StockBalanceTable balances={overview.balances} />
-                    <StockLedgerTable entries={overview.ledger} />
+      <WarehouseTabs
+        dispatches={dispatches}
+        recoveries={recoveries}
+        complaints={complaints}
+        stockOutHref={`/stock-out/new?warehouseId=${warehouse.id}`}
+        recoveryHref={`/recovery/new?warehouseId=${warehouse.id}`}
+        overview={
+          <div className="space-y-6">
+            {!warehouse.setupCompletedAt ? (
+              <SetupCallout
+                href={`/warehouses/${warehouse.id}/setup`}
+                warehouseName={warehouse.name}
+              />
+            ) : (
+              <>
+                <section className="space-y-4">
+                  <div>
+                    <p className="section-kicker">Current stock</p>
+                    <h3 className="mt-1 text-lg font-semibold">Live warehouse stock</h3>
+                    <p className="mt-1 text-sm text-muted">
+                      Stock Out reduces this stock. Recovery adds to it.
+                    </p>
                   </div>
-                ),
-              },
-              {
-                id: "passco",
-                label: "PASSCO report",
-                hint: "Choose a dated PASSCO report for this warehouse.",
-                content: (
-                  <div className="space-y-4">
-                    {passcoReports.length > 0 ? (
-                      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-                        <PasscoReportPicker
-                          currentId={selectedReportId ?? ""}
-                          hrefPattern={`/warehouses/${warehouse.id}?tab=passco&reportId=:id`}
-                          reports={reportOptions}
-                        />
-                        {selectedReportId ? (
-                          <ButtonLink href={`/passco/${selectedReportId}/warehouse?warehouseId=${warehouse.id}`}>
-                            {passcoZone ? "Edit figures" : "Add figures"}
-                          </ButtonLink>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    {passcoZone ? (
-                      <PasscoWarehousePosition report={passcoZone.report} zone={passcoZone} />
-                    ) : (
-                      <Card>
-                        <p className="text-sm text-muted">
-                          This warehouse is not on the selected PASSCO report yet.
-                        </p>
-                      </Card>
-                    )}
+                  <StockSummaryCards
+                    capacityMt={warehouse.capacityMt}
+                    localKg={overview.totals.localKg}
+                    importedKg={overview.totals.importedKg}
+                    damagedKg={overview.totals.damagedKg}
+                    totalKg={overview.totals.totalKg}
+                    remainingKg={overview.remainingKg}
+                  />
+                  <StockBalanceTable balances={overview.balances} />
+                  <StockLedgerTable entries={overview.ledger} />
+                </section>
+
+                <CollapsiblePasscoSection
+                  description="Original PASSCO figures for this warehouse, with the calculation check."
+                  summary={passcoZone ? <PasscoSummaryTiles zone={passcoZone} /> : null}
+                >
+                  {passcoZone ? (
+                    <PasscoWarehousePosition report={passcoZone.report} zone={passcoZone} />
+                  ) : (
+                    <p className="text-sm text-muted">
+                      This warehouse is not on the PASSCO report yet.
+                    </p>
+                  )}
+                </CollapsiblePasscoSection>
+              </>
+            )}
+
+            <div className="grid gap-6 xl:grid-cols-[1.3fr_0.7fr]">
+              <Card>
+                <h3 className="mb-4 text-lg font-semibold">Warehouse details</h3>
+                <WarehouseForm
+                  warehouse={{
+                    id: warehouse.id,
+                    name: warehouse.name,
+                    code: warehouse.code,
+                    province: warehouse.province,
+                    district: warehouse.district,
+                    address: warehouse.address,
+                  }}
+                />
+              </Card>
+
+              <Card>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-semibold">Assigned admin</h3>
+                    <p className="mt-1 text-sm text-muted">
+                      Create or change this admin from Users.
+                    </p>
                   </div>
-                ),
-              },
-            ]}
-          />
-        </div>
-      )}
+                  <StatusBadge tone={activeAdmin ? "ok" : "warn"}>
+                    {activeAdmin ? "Assigned" : "Unassigned"}
+                  </StatusBadge>
+                </div>
 
-      <div className="grid gap-6 xl:grid-cols-[1.3fr_0.7fr]">
-        <Card>
-          <h3 className="mb-4 text-lg font-semibold">Warehouse details</h3>
-          <WarehouseForm
-            warehouse={{
-              id: warehouse.id,
-              name: warehouse.name,
-              code: warehouse.code,
-              province: warehouse.province,
-              district: warehouse.district,
-              address: warehouse.address,
-            }}
-          />
-        </Card>
+                {activeAdmin ? (
+                  <div className="mt-5 rounded-2xl bg-mint/70 p-4">
+                    <p className="font-medium">{activeAdmin.name}</p>
+                    <p className="text-sm text-muted">{activeAdmin.email}</p>
+                  </div>
+                ) : (
+                  <p className="mt-5 rounded-2xl bg-[#fff8ec] px-4 py-3 text-sm text-muted">
+                    No active admin is assigned to this warehouse yet.
+                  </p>
+                )}
 
-        <Card>
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h3 className="text-lg font-semibold">Assigned admin</h3>
-              <p className="mt-1 text-sm text-muted">
-                Create or change this admin from Users.
-              </p>
+                <Link href="/users" className="btn btn-primary mt-5">
+                  {activeAdmin ? "Open Users" : "Assign admin"}
+                </Link>
+              </Card>
             </div>
-            <StatusBadge tone={activeAdmin ? "ok" : "warn"}>
-              {activeAdmin ? "Assigned" : "Unassigned"}
-            </StatusBadge>
           </div>
-
-          {activeAdmin ? (
-            <div className="mt-5 rounded-2xl bg-mint/70 p-4">
-              <p className="font-medium">{activeAdmin.name}</p>
-              <p className="text-sm text-muted">{activeAdmin.email}</p>
-            </div>
-          ) : (
-            <p className="mt-5 rounded-2xl bg-[#fff8ec] px-4 py-3 text-sm text-muted">
-              No active admin is assigned to this warehouse yet.
-            </p>
-          )}
-
-          <Link href="/users" className="btn btn-primary mt-5">
-            {activeAdmin ? "Open Users" : "Assign admin"}
-          </Link>
-        </Card>
-      </div>
+        }
+      />
     </AppShell>
   );
 }

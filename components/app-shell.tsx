@@ -22,8 +22,6 @@ export async function AppShell({
       ? [
           { href: "/dashboard", label: "Overview" },
           { href: "/warehouses", label: "Warehouses" },
-          { href: "/passco", label: "PASSCO reports" },
-          { href: "/stock-in", label: "Stock In" },
           { href: "/stock-out", label: "Stock Out" },
           { href: "/recovery", label: "Recovery", badge: newRecoveries },
           { href: "/complaints", label: "Complaints" },
@@ -35,8 +33,6 @@ export async function AppShell({
         ? [
             { href: "/dashboard", label: "Overview" },
             { href: "/warehouse", label: "My warehouse" },
-            { href: "/passco", label: "PASSCO reports" },
-            { href: "/stock-in", label: "Stock In" },
             { href: "/stock-out", label: "Stock Out" },
             { href: "/recovery", label: "Recovery" },
             { href: "/complaints", label: "Complaints" },

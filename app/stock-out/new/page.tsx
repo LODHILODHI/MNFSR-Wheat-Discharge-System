@@ -8,9 +8,14 @@ import { listGoodStockForDispatch, listSetupReadyWarehouses } from "@/lib/querie
 
 export const instant = false;
 
-export default async function NewStockOutPage() {
+function requestedWarehouseId(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export default async function NewStockOutPage(props: PageProps<"/stock-out/new">) {
   await io();
   const user = await requireAppUser();
+  const searchParams = await props.searchParams;
   const [warehouses, balances] = await Promise.all([
     user.role === "SUPER_ADMIN"
       ? listSetupReadyWarehouses()
@@ -28,6 +33,17 @@ export default async function NewStockOutPage() {
     listGoodStockForDispatch(user),
   ]);
 
+  const requestedId = requestedWarehouseId(searchParams.warehouseId);
+  const lockedWarehouseId =
+    user.role === "ADMIN"
+      ? user.warehouseId ?? undefined
+      : warehouses.some((warehouse) => warehouse.id === requestedId)
+        ? requestedId
+        : undefined;
+  const backHref = lockedWarehouseId && user.role === "SUPER_ADMIN"
+    ? `/warehouses/${lockedWarehouseId}`
+    : "/stock-out";
+
   return (
     <AppShell user={user} title="New Stock Out">
       <PageHeader
@@ -35,8 +51,10 @@ export default async function NewStockOutPage() {
         title="Record Stock Out"
         description="Release GOOD stock for one truck. Mixed bag weights are allowed. Local and imported wheat stay separate."
         actions={
-          <ButtonLink href="/stock-out" variant="secondary">
-            Back to Stock Out
+          <ButtonLink href={backHref} variant="secondary">
+            {lockedWarehouseId && user.role === "SUPER_ADMIN"
+              ? "Back to warehouse"
+              : "Back to Stock Out"}
           </ButtonLink>
         }
       />
@@ -49,7 +67,7 @@ export default async function NewStockOutPage() {
         </div>
       ) : (
         <StockOutForm
-          lockedWarehouseId={user.role === "ADMIN" ? user.warehouseId ?? undefined : undefined}
+          lockedWarehouseId={lockedWarehouseId}
           warehouses={warehouses.map((warehouse) => ({
             id: warehouse.id,
             name: warehouse.name,

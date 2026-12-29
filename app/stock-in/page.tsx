@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { io } from "next/cache";
 import { AppShell } from "@/components/app-shell";
-import { ButtonLink, EmptyState, PageHeader, StatusBadge } from "@/components/ui";
+import { EmptyState, PageHeader, StatusBadge } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
 import { formatKarachiDate } from "@/lib/datetime";
 import { formatKg } from "@/lib/decimal";
@@ -19,12 +19,8 @@ export default async function StockInListPage() {
       <PageHeader
         eyebrow="Receipts"
         title="Stock In"
-        description="Super Admin records new season or shipment receipts. Each entry adds GOOD stock."
-        actions={
-          user.role === "SUPER_ADMIN" ? (
-            <ButtonLink href="/stock-in/new">New Stock In</ButtonLink>
-          ) : null
-        }
+        description="Stock In is closed. New stock is added only through Recovery."
+        actions={null}
       />
 
       <div className="table-wrap overflow-x-auto">

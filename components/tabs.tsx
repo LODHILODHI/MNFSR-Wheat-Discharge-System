@@ -18,7 +18,7 @@ export function Tabs({
 
   return (
     <div className="space-y-5">
-      <div className="inline-flex w-full rounded-2xl border border-[#c5e4d0] bg-white p-1 md:w-auto">
+      <div className="flex w-full flex-wrap gap-1 rounded-2xl border border-[#c5e4d0] bg-white p-1 md:inline-flex md:w-auto">
         {tabs.map((tab) => {
           const selected = tab.id === active;
           return (
@@ -26,7 +26,7 @@ export function Tabs({
               key={tab.id}
               type="button"
               onClick={() => setActive(tab.id)}
-              className={`flex-1 rounded-xl px-4 py-2.5 text-sm font-semibold transition md:flex-none ${
+              className={`min-w-[7.5rem] flex-1 rounded-xl px-4 py-2.5 text-sm font-semibold transition md:flex-none ${
                 selected ? "bg-brand text-white" : "text-muted hover:bg-mint/60 hover:text-foreground"
               }`}
               title={tab.hint}
