@@ -36,4 +36,5 @@ EOF
 fi
 
 docker compose up -d --build
+docker compose up -d --force-recreate --no-deps nginx
 docker compose ps
