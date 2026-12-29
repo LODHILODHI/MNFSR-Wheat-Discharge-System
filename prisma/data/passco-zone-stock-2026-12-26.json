@@ -1,0 +1,30 @@
+{
+  "source": "PASSCO: Zone-wise Position of Wheat Stock",
+  "stock_date": "2026-12-26",
+  "opening_carried_from": "2026-12-25",
+  "unit": "metric_ton",
+  "zones": [
+    { "sr_no": 1, "zone": "Hafizabad", "code": "HFZ-01", "province": "Punjab", "district": "Hafizabad", "closing": { "local": "22520.549", "imported": "335.088", "total": "22855.637" } },
+    { "sr_no": 2, "zone": "T.T. Singh", "code": "TTS-01", "province": "Punjab", "district": "Toba Tek Singh", "closing": { "local": "0.076", "imported": "3537.972", "total": "3538.048" } },
+    { "sr_no": 3, "zone": "Okara", "code": "OKR-01", "province": "Punjab", "district": "Okara", "closing": { "local": "11115.569", "imported": "8815.071", "total": "19930.640" } },
+    { "sr_no": 4, "zone": "Sahiwal", "code": "SWL-01", "province": "Punjab", "district": "Sahiwal", "closing": { "local": "15279.092", "imported": "16551.308", "total": "31830.400" } },
+    { "sr_no": 5, "zone": "Burewala", "code": "BWL-01", "province": "Punjab", "district": "Vehari", "closing": { "local": "7942.754", "imported": "19352.317", "total": "27295.071" } },
+    { "sr_no": 6, "zone": "Vehari", "code": "VHR-01", "province": "Punjab", "district": "Vehari", "closing": { "local": "10835.861", "imported": "14325.178", "total": "25161.039" } },
+    { "sr_no": 7, "zone": "Khanewal", "code": "KWL-01", "province": "Punjab", "district": "Khanewal", "closing": { "local": "5453.168", "imported": "7367.766", "total": "12820.934" } },
+    { "sr_no": 8, "zone": "Multan", "code": "MUL-01", "province": "Punjab", "district": "Multan", "closing": { "local": "57138.259", "imported": "8317.465", "total": "65455.724" } },
+    { "sr_no": 9, "zone": "Bahawalnagar", "code": "BWN-01", "province": "Punjab", "district": "Bahawalnagar", "closing": { "local": "70088.101", "imported": "18287.539", "total": "88375.640" } },
+    { "sr_no": 10, "zone": "Alipur", "code": "ALP-01", "province": "Punjab", "district": "Muzaffargarh", "closing": { "local": "1487.228", "imported": "17686.744", "total": "19173.972" } },
+    { "sr_no": 11, "zone": "Khanpur", "code": "KPR-01", "province": "Punjab", "district": "Rahim Yar Khan", "closing": { "local": "42276.380", "imported": "7352.434", "total": "49628.814" } },
+    { "sr_no": 12, "zone": "Layyah", "code": "LAY-01", "province": "Punjab", "district": "Layyah", "closing": { "local": "7228.076", "imported": "176.975", "total": "7405.051" } },
+    { "sr_no": 13, "zone": "Khairpur", "code": "KHP-01", "province": "Sindh", "district": "Khairpur", "closing": { "local": "129797.869", "imported": "1650.656", "total": "131448.525" } },
+    { "sr_no": 14, "zone": "Hyderabad", "code": "HYD-01", "province": "Sindh", "district": "Hyderabad", "closing": { "local": "20352.416", "imported": "546.319", "total": "20898.735" } },
+    { "sr_no": 15, "zone": "Dera Allah Yar", "code": "DAY-01", "province": "Balochistan", "district": "Jaffarabad", "closing": { "local": "55067.900", "imported": "0.000", "total": "55067.900" } }
+  ],
+  "grand_total": {
+    "closing": {
+      "local": "456583.298",
+      "imported": "124302.832",
+      "total": "580886.130"
+    }
+  }
+}
