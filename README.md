@@ -70,7 +70,7 @@ docker compose up -d --build
 
 On the deployment server, `sh deploy.sh` starts the stack. If `.env` is missing, the script creates one with generated secrets and prints the first Super Admin password.
 
-The app still runs on port `3000` inside Docker. Nginx listens on port `80` for `wmd.mnfsr.gov.pk` and forwards requests to the app. Open `http://wmd.mnfsr.gov.pk` after DNS points that name to the server, or open `http://SERVER_IP`, and sign in with `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD`. The first login forces a password change. Later container restarts keep the existing Super Admin password.
+The app still runs on port `3000` inside Docker. Nginx listens on port `80` for `wmd.mnfsr.gov.pk` and the audit alias `ndisb.gov.pk`, and forwards requests to the app. Open `http://wmd.mnfsr.gov.pk` or `http://ndisb.gov.pk` after DNS points those names to the server, or open `http://SERVER_IP`, and sign in with `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD`. The first login forces a password change. Later container restarts keep the existing Super Admin password.
 
 Uploads and MySQL data stay in Docker volumes. `COOKIE_SECURE=false` is required while the server is reached over HTTP. Set it to `true` only after HTTPS is in front of the app.
 
