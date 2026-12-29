@@ -8,10 +8,12 @@ export async function AppShell({
   user,
   title,
   children,
+  wide = false,
 }: {
   user: SessionUser;
   title: string;
   children: React.ReactNode;
+  wide?: boolean;
 }) {
   const roleLabel = user.role === "SUPER_ADMIN" ? "Super Admin" : "Warehouse Admin";
   const newRecoveries = user.role === "SUPER_ADMIN" ? await countNewRecoveries() : 0;
@@ -20,10 +22,12 @@ export async function AppShell({
       ? [
           { href: "/dashboard", label: "Overview" },
           { href: "/warehouses", label: "Warehouses" },
+          { href: "/passco", label: "PASSCO reports" },
           { href: "/stock-in", label: "Stock In" },
           { href: "/stock-out", label: "Stock Out" },
           { href: "/recovery", label: "Recovery", badge: newRecoveries },
           { href: "/complaints", label: "Complaints" },
+          { href: "/reports", label: "Reports" },
           { href: "/users", label: "Users" },
           { href: "/account/password", label: "Change password" },
         ]
@@ -31,10 +35,12 @@ export async function AppShell({
         ? [
             { href: "/dashboard", label: "Overview" },
             { href: "/warehouse", label: "My warehouse" },
+            { href: "/passco", label: "PASSCO reports" },
             { href: "/stock-in", label: "Stock In" },
             { href: "/stock-out", label: "Stock Out" },
             { href: "/recovery", label: "Recovery" },
             { href: "/complaints", label: "Complaints" },
+            { href: "/reports", label: "Reports" },
             { href: "/account/password", label: "Change password" },
           ]
         : [
@@ -86,7 +92,13 @@ export async function AppShell({
             <BrandMark size={44} priority />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-7 lg:px-8">{children}</main>
+        <main
+          className={`w-full flex-1 px-5 py-7 lg:px-6 ${
+            wide ? "max-w-none" : "mx-auto max-w-6xl lg:px-8"
+          }`}
+        >
+          {children}
+        </main>
       </div>
     </div>
   );

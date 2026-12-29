@@ -181,6 +181,7 @@ model Warehouse {
   dispatches       Dispatch[]
   recoveries       Recovery[]
   complaints       Complaint[]
+  passcoZonePositions PasscoZonePosition[]
 
   @@index([province, district])
   @@map("warehouses")
@@ -458,4 +459,86 @@ model AuditLog {
   @@index([userId, createdAt])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+model PasscoStockReport {
+  id                      String   @id @default(cuid())
+  source                  String
+  stockDate               DateTime @unique @map("stock_date") @db.Date
+  openingCarriedFrom      DateTime @map("opening_carried_from") @db.Date
+  unit                    String
+  totalLossesFormula      String   @map("total_losses_formula") @db.Text
+  closingFormula          String   @map("closing_formula") @db.Text
+  openingLocal            Decimal  @map("opening_local") @db.Decimal(14, 3)
+  openingImported         Decimal  @map("opening_imported") @db.Decimal(14, 3)
+  openingTotal            Decimal  @map("opening_total") @db.Decimal(14, 3)
+  shortageTheftLocal      Decimal  @map("shortage_theft_local") @db.Decimal(14, 3)
+  shortageTheftImported   Decimal  @map("shortage_theft_imported") @db.Decimal(14, 3)
+  shortageTheftTotal      Decimal  @map("shortage_theft_total") @db.Decimal(14, 3)
+  damagedPcsirUnfitLocal  Decimal  @map("damaged_pcsir_unfit_local") @db.Decimal(14, 3)
+  damagedPcsirUnfitImported Decimal @map("damaged_pcsir_unfit_imported") @db.Decimal(14, 3)
+  damagedPcsirUnfitTotal  Decimal  @map("damaged_pcsir_unfit_total") @db.Decimal(14, 3)
+  damagedFloodLocal       Decimal  @map("damaged_flood_local") @db.Decimal(14, 3)
+  damagedFloodImported    Decimal  @map("damaged_flood_imported") @db.Decimal(14, 3)
+  damagedFloodTotal       Decimal  @map("damaged_flood_total") @db.Decimal(14, 3)
+  deterioratedLocal       Decimal  @map("deteriorated_local") @db.Decimal(14, 3)
+  deterioratedImported    Decimal  @map("deteriorated_imported") @db.Decimal(14, 3)
+  deterioratedTotal       Decimal  @map("deteriorated_total") @db.Decimal(14, 3)
+  totalLossesLocal        Decimal  @map("total_losses_local") @db.Decimal(14, 3)
+  totalLossesImported     Decimal  @map("total_losses_imported") @db.Decimal(14, 3)
+  totalLossesTotal        Decimal  @map("total_losses_total") @db.Decimal(14, 3)
+  dispatchLocal           Decimal  @map("dispatch_local") @db.Decimal(14, 3)
+  dispatchImported        Decimal  @map("dispatch_imported") @db.Decimal(14, 3)
+  dispatchTotal           Decimal  @map("dispatch_total") @db.Decimal(14, 3)
+  closingLocal            Decimal  @map("closing_local") @db.Decimal(14, 3)
+  closingImported         Decimal  @map("closing_imported") @db.Decimal(14, 3)
+  closingTotal            Decimal  @map("closing_total") @db.Decimal(14, 3)
+  createdAt               DateTime @default(now()) @map("created_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  zones PasscoZonePosition[]
+
+  @@map("passco_stock_reports")
+}
+
+model PasscoZonePosition {
+  id                      String   @id @default(cuid())
+  reportId                String   @map("report_id")
+  warehouseId             String?  @map("warehouse_id")
+  srNo                    Int      @map("sr_no")
+  zone                    String
+  openingLocal            Decimal  @map("opening_local") @db.Decimal(14, 3)
+  openingImported         Decimal  @map("opening_imported") @db.Decimal(14, 3)
+  openingTotal            Decimal  @map("opening_total") @db.Decimal(14, 3)
+  shortageTheftLocal      Decimal  @map("shortage_theft_local") @db.Decimal(14, 3)
+  shortageTheftImported   Decimal  @map("shortage_theft_imported") @db.Decimal(14, 3)
+  shortageTheftTotal      Decimal  @map("shortage_theft_total") @db.Decimal(14, 3)
+  damagedPcsirUnfitLocal  Decimal  @map("damaged_pcsir_unfit_local") @db.Decimal(14, 3)
+  damagedPcsirUnfitImported Decimal @map("damaged_pcsir_unfit_imported") @db.Decimal(14, 3)
+  damagedPcsirUnfitTotal  Decimal  @map("damaged_pcsir_unfit_total") @db.Decimal(14, 3)
+  damagedFloodLocal       Decimal  @map("damaged_flood_local") @db.Decimal(14, 3)
+  damagedFloodImported    Decimal  @map("damaged_flood_imported") @db.Decimal(14, 3)
+  damagedFloodTotal       Decimal  @map("damaged_flood_total") @db.Decimal(14, 3)
+  deterioratedLocal       Decimal  @map("deteriorated_local") @db.Decimal(14, 3)
+  deterioratedImported    Decimal  @map("deteriorated_imported") @db.Decimal(14, 3)
+  deterioratedTotal       Decimal  @map("deteriorated_total") @db.Decimal(14, 3)
+  totalLossesLocal        Decimal  @map("total_losses_local") @db.Decimal(14, 3)
+  totalLossesImported     Decimal  @map("total_losses_imported") @db.Decimal(14, 3)
+  totalLossesTotal        Decimal  @map("total_losses_total") @db.Decimal(14, 3)
+  dispatchLocal           Decimal  @map("dispatch_local") @db.Decimal(14, 3)
+  dispatchImported        Decimal  @map("dispatch_imported") @db.Decimal(14, 3)
+  dispatchTotal           Decimal  @map("dispatch_total") @db.Decimal(14, 3)
+  closingLocal            Decimal  @map("closing_local") @db.Decimal(14, 3)
+  closingImported         Decimal  @map("closing_imported") @db.Decimal(14, 3)
+  closingTotal            Decimal  @map("closing_total") @db.Decimal(14, 3)
+  createdAt               DateTime @default(now()) @map("created_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  report    PasscoStockReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  warehouse Warehouse?        @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+
+  @@unique([reportId, srNo])
+  @@unique([reportId, zone])
+  @@index([warehouseId])
+  @@map("passco_zone_positions")
 }

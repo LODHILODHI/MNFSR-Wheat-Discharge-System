@@ -37,14 +37,16 @@ export function HeroBanner({
   children?: React.ReactNode;
 }) {
   return (
-    <section className="hero-banner p-7 text-white">
-      <div className="relative z-10">
-        <p className="text-xs font-semibold tracking-[0.18em] text-white/70 uppercase">
-          {eyebrow}
-        </p>
-        <h2 className="mt-2 text-3xl font-semibold tracking-tight">{title}</h2>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-white/80">{description}</p>
-        {children ? <div className="mt-5 flex flex-wrap gap-2">{children}</div> : null}
+    <section className="hero-banner px-6 py-5 text-white">
+      <div className="relative z-10 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <p className="text-xs font-semibold tracking-[0.18em] text-white/70 uppercase">
+            {eyebrow}
+          </p>
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight">{title}</h2>
+          <p className="mt-1.5 max-w-3xl text-sm leading-6 text-white/80">{description}</p>
+        </div>
+        {children ? <div className="flex flex-wrap gap-2">{children}</div> : null}
       </div>
     </section>
   );
@@ -53,11 +55,13 @@ export function HeroBanner({
 export function Card({
   children,
   className = "",
+  compact = false,
 }: {
   children: React.ReactNode;
   className?: string;
+  compact?: boolean;
 }) {
-  return <section className={`card p-6 ${className}`}>{children}</section>;
+  return <section className={`card ${compact ? "p-4" : "p-6"} ${className}`}>{children}</section>;
 }
 
 export function ButtonLink({
@@ -111,11 +115,13 @@ export function StatCard({
   value,
   hint,
   tone = "green",
+  compact = false,
 }: {
   label: string;
   value: string;
   hint?: string;
   tone?: "green" | "teal" | "amber" | "deep";
+  compact?: boolean;
 }) {
   const toneClass =
     tone === "teal"
@@ -127,9 +133,11 @@ export function StatCard({
           : "";
 
   return (
-    <div className={`stat-card ${toneClass} p-5 pl-6`}>
+    <div className={`stat-card ${toneClass} ${compact ? "p-3.5 pl-5" : "p-5 pl-6"}`}>
       <p className="text-sm text-muted">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tracking-tight text-brand">{value}</p>
+      <p className={`font-semibold tracking-tight text-brand ${compact ? "mt-1 text-xl" : "mt-2 text-2xl"}`}>
+        {value}
+      </p>
       {hint ? <p className="mt-1 text-xs text-muted">{hint}</p> : null}
     </div>
   );

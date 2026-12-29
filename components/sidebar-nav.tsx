@@ -46,6 +46,22 @@ function NavIcon({ href }: { href: string }) {
       </svg>
     );
   }
+  if (href.startsWith("/passco")) {
+    return (
+      <svg className={common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <path d="M5 4h14v16H5V4Z" />
+        <path d="M8 8h8M8 12h8M8 16h5" />
+      </svg>
+    );
+  }
+  if (href.startsWith("/reports")) {
+    return (
+      <svg className={common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <path d="M7 4h7l5 5v11H7V4Z" />
+        <path d="M14 4v5h5M9 13h6M9 17h4" />
+      </svg>
+    );
+  }
   if (href.startsWith("/users")) {
     return (
       <svg className={common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">

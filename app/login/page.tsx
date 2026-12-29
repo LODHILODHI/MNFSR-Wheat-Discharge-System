@@ -53,12 +53,6 @@ export default async function LoginPage() {
               <>Password: use the password set after the first login.</>
             )}
           </p>
-          <p className="mt-2">
-            Warehouse admin:{" "}
-            <span className="font-medium">admin.isb01@mnfsr-wheat.local</span>
-            <br />
-            Password: <span className="font-medium">IsbAdmin@2026</span>
-          </p>
         </div>
       ) : null}
     </AuthScreen>

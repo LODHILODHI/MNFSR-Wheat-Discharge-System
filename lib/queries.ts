@@ -3,7 +3,137 @@ import { prisma } from "@/lib/prisma";
 import type { SessionUser } from "@/lib/dal";
 import { assertWarehouseAccess, scopedWarehouseId } from "@/lib/dal";
 import { Prisma } from "../generated/prisma/client";
-import { kgToMt, toDecimal } from "@/lib/decimal";
+import { kgToMt, mtToKg, toDecimal } from "@/lib/decimal";
+
+const passcoZoneInclude = {
+  orderBy: { srNo: "asc" as const },
+  include: {
+    warehouse: {
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        district: true,
+        province: true,
+        users: {
+          where: { role: "ADMIN" as const, activeWarehouseId: { not: null }, isActive: true },
+          select: { name: true },
+          take: 1,
+        },
+      },
+    },
+  },
+};
+
+export async function listPasscoReports() {
+  return prisma.passcoStockReport.findMany({
+    orderBy: { stockDate: "desc" },
+    select: {
+      id: true,
+      source: true,
+      stockDate: true,
+      openingCarriedFrom: true,
+      closingLocal: true,
+      closingImported: true,
+      closingTotal: true,
+      _count: { select: { zones: true } },
+    },
+  });
+}
+
+export async function getLatestPasscoReport() {
+  return prisma.passcoStockReport.findFirst({
+    orderBy: { stockDate: "desc" },
+    select: {
+      id: true,
+      stockDate: true,
+      source: true,
+      zones: {
+        select: {
+          warehouseId: true,
+          closingLocal: true,
+          closingImported: true,
+          closingTotal: true,
+        },
+      },
+    },
+  });
+}
+
+export async function getPasscoStockReport(reportId?: string | null) {
+  if (reportId) {
+    return prisma.passcoStockReport.findUnique({
+      where: { id: reportId },
+      include: { zones: passcoZoneInclude },
+    });
+  }
+
+  return prisma.passcoStockReport.findFirst({
+    orderBy: { stockDate: "desc" },
+    include: { zones: passcoZoneInclude },
+  });
+}
+
+export async function getPasscoStockReportForUser(
+  user: SessionUser,
+  reportId?: string | null,
+) {
+  const report = await getPasscoStockReport(reportId);
+  if (!report) {
+    return null;
+  }
+
+  if (user.role !== "ADMIN") {
+    return report;
+  }
+
+  if (!user.warehouseId) {
+    return { ...report, zones: [] };
+  }
+
+  return {
+    ...report,
+    zones: report.zones.filter((zone) => zone.warehouseId === user.warehouseId),
+  };
+}
+
+export async function getPasscoZoneForWarehouse(warehouseId: string, reportId?: string | null) {
+  return prisma.passcoZonePosition.findFirst({
+    where: {
+      warehouseId,
+      ...(reportId ? { reportId } : {}),
+    },
+    orderBy: { report: { stockDate: "desc" } },
+    include: {
+      report: true,
+    },
+  });
+}
+
+export async function getPasscoZoneForUser(
+  user: SessionUser,
+  warehouseId: string,
+  reportId?: string | null,
+) {
+  assertWarehouseAccess(user, warehouseId);
+  return getPasscoZoneForWarehouse(warehouseId, reportId);
+}
+
+export async function listPasscoReportsForWarehouse(warehouseId: string) {
+  return prisma.passcoStockReport.findMany({
+    orderBy: { stockDate: "desc" },
+    select: {
+      id: true,
+      stockDate: true,
+      source: true,
+      zones: {
+        where: { warehouseId },
+        select: { id: true, closingTotal: true },
+        take: 1,
+      },
+    },
+  });
+}
 
 export async function listWarehousesForUser(user: SessionUser) {
   const warehouseId = scopedWarehouseId(user);
@@ -15,6 +145,13 @@ export async function listWarehousesForUser(user: SessionUser) {
       users: {
         where: { role: "ADMIN", activeWarehouseId: { not: null } },
         select: { id: true, name: true, email: true, isActive: true },
+      },
+      stockBalances: {
+        select: {
+          wheatType: true,
+          condition: true,
+          quantityKg: true,
+        },
       },
     },
   });
@@ -617,11 +754,43 @@ export async function getDashboardStats(user: SessionUser) {
     }),
   ]);
 
-  const stock = sumStock(balances);
+  const liveStock = sumStock(balances);
+  const latestPassco = await getLatestPasscoReport();
+  const latestByWarehouse = new Map(
+    (latestPassco?.zones ?? [])
+      .filter((zone) => zone.warehouseId)
+      .map((zone) => [zone.warehouseId as string, zone]),
+  );
+  const liveByWarehouse = new Map<string, ReturnType<typeof sumStock>>();
+  for (const warehouse of warehouseRows) {
+    liveByWarehouse.set(
+      warehouse.id,
+      sumStock(balances.filter((balance) => balance.warehouseId === warehouse.id)),
+    );
+  }
+
+  const stock = {
+    localKg: new Prisma.Decimal(0),
+    importedKg: new Prisma.Decimal(0),
+    damagedKg: liveStock.damagedKg,
+    totalKg: new Prisma.Decimal(0),
+  };
   const stockByWarehouse = new Map<string, Prisma.Decimal>();
-  for (const balance of balances) {
-    const current = stockByWarehouse.get(balance.warehouseId) ?? new Prisma.Decimal(0);
-    stockByWarehouse.set(balance.warehouseId, current.add(balance.quantityKg));
+  for (const warehouse of warehouseRows) {
+    const live = liveByWarehouse.get(warehouse.id) ?? sumStock([]);
+    const zone = latestByWarehouse.get(warehouse.id);
+    const localKg = zone ? mtToKg(zone.closingLocal) : live.localKg;
+    const importedKg = zone ? mtToKg(zone.closingImported) : live.importedKg;
+    const totalKg = zone ? mtToKg(zone.closingTotal) : live.totalKg;
+    stock.localKg = stock.localKg.add(localKg);
+    stock.importedKg = stock.importedKg.add(importedKg);
+    stock.totalKg = stock.totalKg.add(totalKg);
+    stockByWarehouse.set(warehouse.id, totalKg);
+  }
+  if (warehouseRows.length === 0) {
+    stock.localKg = liveStock.localKg;
+    stock.importedKg = liveStock.importedKg;
+    stock.totalKg = liveStock.totalKg;
   }
 
   return {

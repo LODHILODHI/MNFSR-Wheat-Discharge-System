@@ -22,7 +22,7 @@ export function StockSummaryCards({
   remainingKg: { toString(): string } | string | number | null;
 }) {
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
       <StatCard
         label="Capacity"
         value={capacityMt == null ? "Not set" : formatMt(capacityMt.toString())}
@@ -59,7 +59,7 @@ export function StockBalanceTable({ balances }: { balances: StockBalance[] }) {
       <div className="border-b border-line px-5 py-4">
         <h3 className="font-semibold">Stock balances</h3>
         <p className="text-sm text-muted">
-          Tracked by wheat type, bag weight, and condition.
+          Live bag balances tracked by wheat type, bag weight, and condition.
         </p>
       </div>
       <table className="data-table">
