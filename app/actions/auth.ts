@@ -82,6 +82,10 @@ export async function loginAction(
     }
   }
 
+  if (user.role === "PROVINCE") {
+    redirect("/province");
+  }
+
   redirect("/dashboard");
 }
 
@@ -134,6 +138,10 @@ export async function changePasswordAction(
 
   if (user.role === "ADMIN" && user.warehouseId && !user.setupCompleted) {
     redirect("/warehouse/setup");
+  }
+
+  if (user.role === "PROVINCE") {
+    redirect("/province");
   }
 
   redirect("/dashboard");

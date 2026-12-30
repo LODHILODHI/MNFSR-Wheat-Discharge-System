@@ -50,7 +50,11 @@ export default async function NewStockOutPage(props: PageProps<"/stock-out/new">
       <PageHeader
         eyebrow="Stock Out"
         title="Record Stock Out"
-        description="Release GOOD stock for one truck. Enter quantity in kg, MT, or bags. Local and imported wheat stay separate."
+        description={
+          user.role === "SUPER_ADMIN"
+            ? "Release GOOD stock for one destination. Warehouse, wheat type, and quantity stay required. Other Stock Out details can be left empty."
+            : "Release GOOD stock for one destination. Enter quantity in kg, MT, or bags, then split that quantity across the vehicles. Local and imported wheat stay separate."
+        }
         actions={
           <ButtonLink href={backHref} variant="secondary">
             {lockedWarehouseId && user.role === "SUPER_ADMIN"
@@ -81,6 +85,7 @@ export default async function NewStockOutPage(props: PageProps<"/stock-out/new">
             bags: balance.bags,
             quantityKg: decimalString(balance.quantityKg),
           }))}
+          requireAllFields={user.role !== "SUPER_ADMIN"}
         />
       )}
     </AppShell>

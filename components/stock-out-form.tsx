@@ -26,6 +26,20 @@ type BalanceOption = {
   quantityKg: string;
 };
 type FieldErrors = Record<string, string[] | undefined>;
+type VehicleDraft = {
+  id: string;
+  quantity: QuantityEntryState;
+  vehicleRegistration: string;
+  vehicleType: string;
+  transporter: string;
+  driverName: string;
+  driverCnic: string;
+  driverPhone: string;
+  licenceNumber: string;
+  licenceExpiry: string;
+  plateVisible: boolean;
+  photos: Record<string, File | null>;
+};
 
 const PHOTO_FIELDS = [
   { name: "cnicImage", label: "Driver CNIC image" },
@@ -39,40 +53,45 @@ const PHOTO_FIELDS = [
 const FIELD_LABELS: Record<string, string> = {
   warehouseId: "Warehouse",
   wheatType: "Wheat type",
-  requestedQuantity: "Requested quantity",
-  requestedUnit: "Requested quantity unit",
-  requestedBagWeightKg: "Requested bag weight",
-  requestedBags: "Requested bags",
-  requestReference: "Request reference",
-  requestDate: "Request date",
-  overReleaseRemark: "Over-release remark",
   destinationPlace: "Place",
   destinationProvince: "Province",
   destinationDistrict: "District",
   destinationAddress: "Address",
   receiverName: "Receiver name",
   receiverPhone: "Receiver phone",
-  vehicleRegistration: "Vehicle registration",
-  vehicleType: "Vehicle type",
-  transporter: "Transporter",
-  driverName: "Driver name",
-  driverCnic: "Driver CNIC",
-  driverPhone: "Driver phone",
-  licenceNumber: "Licence number",
-  licenceExpiry: "Licence expiry",
-  plateVisibleConfirmed: "Number plate confirmation",
   releasedQuantity: "Released quantity",
   releasedUnit: "Released quantity unit",
   releasedBagWeightKg: "Released bag weight",
   releasedBags: "Released bags",
+  vehicles: "Vehicles",
   confirmLocked: "Confirmation",
-  cnicImage: "Driver CNIC image",
-  licenceImage: "Driver licence image",
-  vehicleFront: "Vehicle front",
-  vehicleBack: "Vehicle back",
-  vehicleLeft: "Vehicle left",
-  vehicleRight: "Vehicle right",
 };
+
+function emptyVehicle(id: string): VehicleDraft {
+  return {
+    id,
+    quantity: emptyQuantityEntry(),
+    vehicleRegistration: "",
+    vehicleType: "",
+    transporter: "",
+    driverName: "",
+    driverCnic: "",
+    driverPhone: "",
+    licenceNumber: "",
+    licenceExpiry: "",
+    plateVisible: false,
+    photos: {},
+  };
+}
+
+function nextVehicleId(vehicles: VehicleDraft[]) {
+  const used = new Set(vehicles.map((vehicle) => vehicle.id));
+  let next = 1;
+  while (used.has(`vehicle-${next}`)) {
+    next += 1;
+  }
+  return `vehicle-${next}-${Date.now()}`;
+}
 
 function firstError(errors: FieldErrors | undefined, field: string) {
   return errors?.[field]?.[0];
@@ -93,46 +112,39 @@ export function StockOutForm({
   warehouses,
   balances,
   lockedWarehouseId,
+  requireAllFields = true,
 }: {
   warehouses: WarehouseOption[];
   balances: BalanceOption[];
   lockedWarehouseId?: string;
+  requireAllFields?: boolean;
 }) {
   const [state, formAction] = useActionState(createDispatchAction, undefined);
   const [pending, startTransition] = useTransition();
   const [preview, setPreview] = useState(false);
   const [warehouseId, setWarehouseId] = useState(lockedWarehouseId ?? "");
   const [wheatType, setWheatType] = useState<"LOCAL" | "IMPORTED" | "">("");
-  const [requestedEntry, setRequestedEntry] = useState<QuantityEntryState>(emptyQuantityEntry());
   const [releasedEntry, setReleasedEntry] = useState<QuantityEntryState>(emptyQuantityEntry());
-  const [requestReference, setRequestReference] = useState("");
-  const [requestDate, setRequestDate] = useState("");
-  const [overReleaseRemark, setOverReleaseRemark] = useState("");
   const [destinationPlace, setDestinationPlace] = useState("");
   const [destinationProvince, setDestinationProvince] = useState("");
   const [destinationDistrict, setDestinationDistrict] = useState("");
   const [destinationAddress, setDestinationAddress] = useState("");
   const [receiverName, setReceiverName] = useState("");
   const [receiverPhone, setReceiverPhone] = useState("");
-  const [vehicleRegistration, setVehicleRegistration] = useState("");
-  const [vehicleType, setVehicleType] = useState("");
-  const [transporter, setTransporter] = useState("");
-  const [driverName, setDriverName] = useState("");
-  const [driverCnic, setDriverCnic] = useState("");
-  const [driverPhone, setDriverPhone] = useState("");
-  const [licenceNumber, setLicenceNumber] = useState("");
-  const [licenceExpiry, setLicenceExpiry] = useState("");
-  const [plateVisible, setPlateVisible] = useState(false);
+  const [vehicles, setVehicles] = useState<VehicleDraft[]>(() => [emptyVehicle("vehicle-1")]);
+  const [expandedVehicleId, setExpandedVehicleId] = useState<string | null>("vehicle-1");
   const [confirmLocked, setConfirmLocked] = useState(false);
-  const [photos, setPhotos] = useState<Record<string, File | null>>({});
   const [clientErrors, setClientErrors] = useState<FieldErrors>({});
 
-  const requestedResolved = resolveQuantityEntry(requestedEntry, { label: "Requested quantity" });
   const releasedResolved = resolveQuantityEntry(releasedEntry, { label: "Released quantity" });
-  const requestedKg = requestedResolved.ok ? requestedResolved.kg : 0;
   const releasedKg = releasedResolved.ok ? releasedResolved.kg : 0;
-  const differenceKg =
-    requestedResolved.ok && releasedResolved.ok ? releasedKg - requestedKg : 0;
+  const vehicleQuantities = vehicles.map((vehicle, index) =>
+    resolveQuantityEntry(vehicle.quantity, { label: `Vehicle ${index + 1} quantity` }),
+  );
+  const vehicleKgTotal = vehicleQuantities.reduce(
+    (sum, quantity) => sum + (quantity.ok ? quantity.kg : 0),
+    0,
+  );
 
   const visibleBalances = balances.filter(
     (balance) =>
@@ -154,68 +166,168 @@ export function StockOutForm({
     setPreview(false);
   }, [state]);
 
+  function isVehicleExpanded(id: string) {
+    return expandedVehicleId === id;
+  }
+
+  function toggleVehicle(id: string) {
+    setExpandedVehicleId((current) => (current === id ? null : id));
+  }
+
+  function addVehicle() {
+    setVehicles((current) => {
+      if (current.length >= 10) return current;
+      const nextVehicle = emptyVehicle(nextVehicleId(current));
+      setExpandedVehicleId(nextVehicle.id);
+      return [...current, nextVehicle];
+    });
+  }
+
+  function removeVehicle(id: string) {
+    setVehicles((current) => (current.length <= 1 ? current : current.filter((vehicle) => vehicle.id !== id)));
+    setExpandedVehicleId((current) => (current === id ? null : current));
+  }
+
+  function updateVehicle(index: number, patch: Partial<VehicleDraft>) {
+    setVehicles((current) =>
+      current.map((vehicle, vehicleIndex) =>
+        vehicleIndex === index ? { ...vehicle, ...patch } : vehicle,
+      ),
+    );
+  }
+
+  function vehiclesForStockOut() {
+    if (requireAllFields || vehicles.length !== 1 || !releasedResolved.ok) return vehicles;
+    const only = vehicles[0];
+    const current = resolveQuantityEntry(only.quantity, { label: "Vehicle 1 quantity" });
+    if (current.ok && current.kg > 0) return vehicles;
+    const blank =
+      only.quantity.unit === "BAGS"
+        ? !only.quantity.bagWeightKg.trim() && !only.quantity.bags.trim()
+        : !only.quantity.quantity.trim();
+    if (!blank) return vehicles;
+    return [{ ...only, quantity: { ...releasedEntry } }];
+  }
+
   function validateBeforeReview() {
     const next: FieldErrors = {};
+    const reviewVehicles = vehiclesForStockOut();
+    const reviewQuantities = reviewVehicles.map((vehicle, index) =>
+      resolveQuantityEntry(vehicle.quantity, { label: `Vehicle ${index + 1} quantity` }),
+    );
+    const reviewKgTotal = reviewQuantities.reduce(
+      (sum, quantity) => sum + (quantity.ok ? quantity.kg : 0),
+      0,
+    );
     if (!warehouseId) next.warehouseId = ["Select a warehouse."];
     if (!wheatType) next.wheatType = ["Select Local or Imported wheat."];
-    if (!requestedResolved.ok) {
-      next.requestedQuantity = [requestedResolved.message];
-    }
     if (!releasedResolved.ok) {
       next.releasedQuantity = [releasedResolved.message];
     }
-    if (requestDate && !/^\d{4}-\d{2}-\d{2}$/.test(requestDate)) {
-      next.requestDate = ["Enter a valid request date."];
+    if (requireAllFields && destinationPlace.trim().length < 2) {
+      next.destinationPlace = ["Destination place is required."];
     }
-    if (differenceKg > 0 && overReleaseRemark.trim().length === 0) {
-      next.overReleaseRemark = ["Add a remark when released quantity is more than requested."];
-    }
-    if (destinationPlace.trim().length < 2) next.destinationPlace = ["Destination place is required."];
-    if (!PAKISTAN_PROVINCES.includes(destinationProvince as (typeof PAKISTAN_PROVINCES)[number])) {
+    if (
+      (requireAllFields || destinationProvince) &&
+      !PAKISTAN_PROVINCES.includes(destinationProvince as (typeof PAKISTAN_PROVINCES)[number])
+    ) {
       next.destinationProvince = ["Select a destination province."];
     }
-    if (destinationDistrict.trim().length < 2) {
+    if (requireAllFields && destinationDistrict.trim().length < 2) {
       next.destinationDistrict = ["Destination district is required."];
     }
-    if (destinationAddress.trim().length < 5) {
+    if (requireAllFields && destinationAddress.trim().length < 5) {
       next.destinationAddress = ["Destination address is required."];
     }
-    if (receiverName.trim().length < 2) next.receiverName = ["Receiver name is required."];
-    if (!isPakistanMobile(receiverPhone)) {
+    if (requireAllFields && receiverName.trim().length < 2) {
+      next.receiverName = ["Receiver name is required."];
+    }
+    if ((requireAllFields || receiverPhone.trim()) && !isPakistanMobile(receiverPhone)) {
       next.receiverPhone = ["Enter a valid mobile number, for example 03001234567."];
     }
-    if (vehicleRegistration.trim().length < 3) {
-      next.vehicleRegistration = ["Vehicle registration is required."];
+
+    if (reviewVehicles.length < 1 || reviewVehicles.length > 10) {
+      next.vehicles = ["Add between 1 and 10 vehicles."];
     }
-    if (vehicleType.trim().length < 2) next.vehicleType = ["Vehicle type is required."];
-    if (transporter.trim().length < 2) next.transporter = ["Transporter is required."];
-    if (driverName.trim().length < 2) next.driverName = ["Driver name is required."];
-    if (!isCnic(driverCnic)) {
-      next.driverCnic = ["CNIC must be in the format 00000-0000000-0."];
-    }
-    if (!isPakistanMobile(driverPhone)) {
-      next.driverPhone = ["Enter a valid mobile number, for example 03001234567."];
-    }
-    if (licenceNumber.trim().length < 3) next.licenceNumber = ["Licence number is required."];
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(licenceExpiry)) {
-      next.licenceExpiry = ["Enter a valid licence expiry date."];
-    } else if (licenceExpiry < todayInKarachi()) {
-      next.licenceExpiry = ["Expired licences cannot be used."];
-    }
-    for (const photo of PHOTO_FIELDS) {
-      const file = photos[photo.name];
-      if (!file || file.size === 0) {
-        next[photo.name] = [`${photo.label} is required.`];
-      } else if (file.size > 5 * 1024 * 1024) {
-        next[photo.name] = [`${photo.label} is larger than 5 MB.`];
-      } else if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-        next[photo.name] = [`${photo.label} must be a JPEG, PNG, or WebP image.`];
+
+    const vehicleMessages: string[] = [];
+    reviewVehicles.forEach((vehicle, index) => {
+      const label = `Vehicle ${index + 1}`;
+      const quantity = reviewQuantities[index];
+      if (!quantity.ok) vehicleMessages.push(quantity.message);
+      if (requireAllFields && vehicle.vehicleRegistration.trim().length < 3) {
+        vehicleMessages.push(`${label} registration is required.`);
       }
+      if (requireAllFields && vehicle.vehicleType.trim().length < 2) {
+        vehicleMessages.push(`${label} type is required.`);
+      }
+      if (requireAllFields && vehicle.transporter.trim().length < 2) {
+        vehicleMessages.push(`${label} transporter is required.`);
+      }
+      if (requireAllFields && vehicle.driverName.trim().length < 2) {
+        vehicleMessages.push(`${label} driver name is required.`);
+      }
+      if ((requireAllFields || vehicle.driverCnic.trim()) && !isCnic(vehicle.driverCnic)) {
+        vehicleMessages.push(`${label} CNIC must be in the format 00000-0000000-0.`);
+      }
+      if ((requireAllFields || vehicle.driverPhone.trim()) && !isPakistanMobile(vehicle.driverPhone)) {
+        vehicleMessages.push(`${label} driver phone must be a valid mobile number.`);
+      }
+      if (requireAllFields && vehicle.licenceNumber.trim().length < 3) {
+        vehicleMessages.push(`${label} licence number is required.`);
+      }
+      if (requireAllFields && !/^\d{4}-\d{2}-\d{2}$/.test(vehicle.licenceExpiry)) {
+        vehicleMessages.push(`${label} licence expiry is required.`);
+      } else if (vehicle.licenceExpiry && !/^\d{4}-\d{2}-\d{2}$/.test(vehicle.licenceExpiry)) {
+        vehicleMessages.push(`${label} licence expiry is invalid.`);
+      } else if (vehicle.licenceExpiry && vehicle.licenceExpiry < todayInKarachi()) {
+        vehicleMessages.push(`${label} licence has expired.`);
+      }
+      for (const photo of PHOTO_FIELDS) {
+        const file = vehicle.photos[photo.name];
+        if (!file || file.size === 0) {
+          if (requireAllFields) {
+            vehicleMessages.push(`${label} ${photo.label} is required.`);
+          }
+        } else if (file.size > 5 * 1024 * 1024) {
+          vehicleMessages.push(`${label} ${photo.label} is larger than 5 MB.`);
+        } else if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+          vehicleMessages.push(`${label} ${photo.label} must be a JPEG, PNG, or WebP image.`);
+        }
+      }
+      if (requireAllFields && !vehicle.plateVisible) {
+        vehicleMessages.push(`${label} needs the number plate visible in the front and back photos.`);
+      }
+    });
+
+    if (releasedResolved.ok && reviewKgTotal !== releasedKg) {
+      vehicleMessages.push(
+        `Vehicle quantities must add up to the released quantity of ${releasedKg.toFixed(3)} kg.`,
+      );
     }
-    if (!plateVisible) {
-      next.plateVisibleConfirmed = [
-        "Confirm that the number plate is visible in the front and back photos.",
-      ];
+    if (vehicleMessages.length > 0) {
+      next.vehicles = vehicleMessages;
+      const firstIncomplete = reviewVehicles.find((vehicle, index) => {
+        const quantity = reviewQuantities[index];
+        return (
+          !quantity.ok ||
+          (requireAllFields && vehicle.vehicleRegistration.trim().length < 3) ||
+          (requireAllFields && vehicle.vehicleType.trim().length < 2) ||
+          (requireAllFields && vehicle.transporter.trim().length < 2) ||
+          (requireAllFields && vehicle.driverName.trim().length < 2) ||
+          ((requireAllFields || vehicle.driverCnic.trim()) && !isCnic(vehicle.driverCnic)) ||
+          ((requireAllFields || vehicle.driverPhone.trim()) && !isPakistanMobile(vehicle.driverPhone)) ||
+          (requireAllFields && vehicle.licenceNumber.trim().length < 3) ||
+          (requireAllFields && !/^\d{4}-\d{2}-\d{2}$/.test(vehicle.licenceExpiry)) ||
+          Boolean(vehicle.licenceExpiry && vehicle.licenceExpiry < todayInKarachi()) ||
+          (requireAllFields &&
+            PHOTO_FIELDS.some((photo) => !vehicle.photos[photo.name] || vehicle.photos[photo.name]?.size === 0)) ||
+          (requireAllFields && !vehicle.plateVisible)
+        );
+      });
+      if (firstIncomplete) {
+        setExpandedVehicleId(firstIncomplete.id);
+      }
     }
     return next;
   }
@@ -229,39 +341,46 @@ export function StockOutForm({
     }
 
     const formData = new FormData();
+    const submitVehicles = vehiclesForStockOut();
     formData.set("warehouseId", warehouseId);
     formData.set("wheatType", wheatType);
-    formData.set("requestedUnit", requestedEntry.unit);
-    formData.set("requestedQuantity", requestedEntry.quantity);
-    formData.set("requestedBagWeightKg", requestedEntry.bagWeightKg);
-    formData.set("requestedBags", requestedEntry.bags);
     formData.set("releasedUnit", releasedEntry.unit);
     formData.set("releasedQuantity", releasedEntry.quantity);
     formData.set("releasedBagWeightKg", releasedEntry.bagWeightKg);
     formData.set("releasedBags", releasedEntry.bags);
-    formData.set("requestReference", requestReference);
-    formData.set("requestDate", requestDate);
-    formData.set("overReleaseRemark", differenceKg > 0 ? overReleaseRemark : "");
     formData.set("destinationPlace", destinationPlace);
     formData.set("destinationProvince", destinationProvince);
     formData.set("destinationDistrict", destinationDistrict);
     formData.set("destinationAddress", destinationAddress);
     formData.set("receiverName", receiverName);
     formData.set("receiverPhone", receiverPhone);
-    formData.set("vehicleRegistration", vehicleRegistration);
-    formData.set("vehicleType", vehicleType);
-    formData.set("transporter", transporter);
-    formData.set("driverName", driverName);
-    formData.set("driverCnic", driverCnic);
-    formData.set("driverPhone", driverPhone);
-    formData.set("licenceNumber", licenceNumber);
-    formData.set("licenceExpiry", licenceExpiry);
-    if (plateVisible) formData.set("plateVisibleConfirmed", "yes");
+    formData.set(
+      "vehicles",
+      JSON.stringify(
+        submitVehicles.map((vehicle) => ({
+          quantityUnit: vehicle.quantity.unit,
+          quantity: vehicle.quantity.quantity,
+          bagWeightKg: vehicle.quantity.bagWeightKg,
+          bags: vehicle.quantity.bags,
+          vehicleRegistration: vehicle.vehicleRegistration,
+          vehicleType: vehicle.vehicleType,
+          transporter: vehicle.transporter,
+          driverName: vehicle.driverName,
+          driverCnic: vehicle.driverCnic,
+          driverPhone: vehicle.driverPhone,
+          licenceNumber: vehicle.licenceNumber,
+          licenceExpiry: vehicle.licenceExpiry,
+          plateVisibleConfirmed: vehicle.plateVisible ? "yes" : "",
+        })),
+      ),
+    );
     formData.set("confirmLocked", "yes");
-    for (const photo of PHOTO_FIELDS) {
-      const file = photos[photo.name];
-      if (file) formData.set(photo.name, file);
-    }
+    submitVehicles.forEach((vehicle, index) => {
+      for (const photo of PHOTO_FIELDS) {
+        const file = vehicle.photos[photo.name];
+        if (file) formData.set(`vehicle-${index}-${photo.name}`, file);
+      }
+    });
 
     setClientErrors({});
     startTransition(() => {
@@ -283,8 +402,8 @@ export function StockOutForm({
         <section className="card p-6">
           <SectionTitle
             step="Step 1"
-            title="Request and wheat"
-            description="One Stock Out is one truck and one wheat type. Only GOOD stock can be released."
+            title="Wheat and released quantity"
+            description="One Stock Out is one wheat type for one destination. Enter the released quantity in kg, MT, or bags."
           />
           <div className="grid gap-4 md:grid-cols-2">
             {!lockedWarehouseId ? (
@@ -332,28 +451,13 @@ export function StockOutForm({
             </div>
             <div className="md:col-span-2">
               <QuantityEntryFields
-                idPrefix="requested"
-                label="Requested quantity"
-                value={requestedEntry}
-                onChange={setRequestedEntry}
-                error={firstError(errors, "requestedQuantity")}
+                idPrefix="released"
+                label="Released quantity"
+                value={releasedEntry}
+                onChange={setReleasedEntry}
+                error={firstError(errors, "releasedQuantity")}
               />
             </div>
-            <Field
-              id="requestReference"
-              label="Request reference"
-              value={requestReference}
-              onChange={setRequestReference}
-              error={firstError(errors, "requestReference")}
-            />
-            <Field
-              id="requestDate"
-              label="Request date"
-              type="date"
-              value={requestDate}
-              onChange={setRequestDate}
-              error={firstError(errors, "requestDate")}
-            />
           </div>
           {warehouseId && wheatType && visibleBalances.length > 0 ? (
             <div className="mt-4 rounded-2xl bg-mint/70 px-4 py-3 text-sm">
@@ -370,37 +474,8 @@ export function StockOutForm({
           )}
         </section>
 
-        <section className="card space-y-3 p-6">
-          <SectionTitle
-            step="Step 2"
-            title="Released quantity"
-            description="Enter kg, MT, or bags. Bag weight is recorded when you choose bags. Stock is deducted by total kilograms."
-          />
-          <QuantityEntryFields
-            idPrefix="released"
-            label="Released quantity"
-            value={releasedEntry}
-            onChange={setReleasedEntry}
-            error={firstError(errors, "releasedQuantity")}
-          />
-          <div className="rounded-2xl bg-mint px-4 py-3 text-sm">
-            Requested {requestedKg.toFixed(3)} kg · Released {releasedKg.toFixed(3)} kg · Difference{" "}
-            {differenceKg.toFixed(3)} kg
-          </div>
-          {differenceKg > 0 ? (
-            <Field
-              id="overReleaseRemark"
-              label="Over-release remark"
-              hint="Required because released quantity is more than requested."
-              value={overReleaseRemark}
-              onChange={setOverReleaseRemark}
-              error={firstError(errors, "overReleaseRemark")}
-            />
-          ) : null}
-        </section>
-
         <section className="card p-6">
-          <SectionTitle step="Step 3" title="Destination" />
+          <SectionTitle step="Step 2" title="Destination" />
           <div className="grid gap-4 md:grid-cols-2">
             <Field
               id="destinationPlace"
@@ -469,105 +544,168 @@ export function StockOutForm({
           </div>
         </section>
 
-        <section className="card p-6">
-          <SectionTitle step="Step 4" title="Vehicle and driver" />
-          <div className="grid gap-4 md:grid-cols-2">
-            <Field
-              id="vehicleRegistration"
-              label="Vehicle registration"
-              value={vehicleRegistration}
-              onChange={setVehicleRegistration}
-              error={firstError(errors, "vehicleRegistration")}
-            />
-            <Field
-              id="vehicleType"
-              label="Vehicle type"
-              value={vehicleType}
-              onChange={setVehicleType}
-              error={firstError(errors, "vehicleType")}
-            />
-            <Field
-              id="transporter"
-              label="Transporter"
-              value={transporter}
-              onChange={setTransporter}
-              error={firstError(errors, "transporter")}
-            />
-            <Field
-              id="driverName"
-              label="Driver name"
-              value={driverName}
-              onChange={setDriverName}
-              error={firstError(errors, "driverName")}
-            />
-            <Field
-              id="driverCnic"
-              label="Driver CNIC"
-              placeholder="00000-0000000-0"
-              value={driverCnic}
-              onChange={setDriverCnic}
-              error={firstError(errors, "driverCnic")}
-            />
-            <Field
-              id="driverPhone"
-              label="Driver phone"
-              placeholder="03001234567"
-              value={driverPhone}
-              onChange={setDriverPhone}
-              error={firstError(errors, "driverPhone")}
-            />
-            <Field
-              id="licenceNumber"
-              label="Licence number"
-              value={licenceNumber}
-              onChange={setLicenceNumber}
-              error={firstError(errors, "licenceNumber")}
-            />
-            <Field
-              id="licenceExpiry"
-              label="Licence expiry"
-              type="date"
-              value={licenceExpiry}
-              onChange={setLicenceExpiry}
-              error={firstError(errors, "licenceExpiry")}
-            />
-          </div>
-        </section>
-
         <section className="card space-y-4 p-6">
-          <SectionTitle
-            step="Step 5"
-            title="Photos"
-            description="CNIC, licence, and all four vehicle sides are required. Use the camera on a phone if needed."
-          />
-          {PHOTO_FIELDS.map((photo) => (
-            <PhotoField
-              key={photo.name}
-              name={photo.name}
-              label={photo.label}
-              file={photos[photo.name] ?? null}
-              error={firstError(errors, photo.name)}
-              onChange={(file) =>
-                setPhotos((current) => ({ ...current, [photo.name]: file }))
+          <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+            <SectionTitle
+              step="Step 3"
+              title="Vehicles"
+              description={
+                requireAllFields
+                  ? "Add each vehicle that will carry this release. Vehicle quantities must add up to the full released quantity, and each vehicle needs its own photos."
+                  : "Add each vehicle that will carry this release. Vehicle quantities must add up to the full released quantity. Other vehicle details and photos are optional."
               }
             />
-          ))}
-          <label
-            className={`flex items-start gap-2 rounded-2xl px-3 py-2 text-sm ${
-              firstError(errors, "plateVisibleConfirmed") ? "field-invalid" : ""
-            }`}
-          >
-            <input
-              type="checkbox"
-              name="plateVisibleConfirmed"
-              value="yes"
-              className="mt-1"
-              checked={plateVisible}
-              onChange={(event) => setPlateVisible(event.target.checked)}
-            />
-            <span>The number plate is visible in the front and back photos.</span>
-          </label>
-          <FieldError message={firstError(errors, "plateVisibleConfirmed")} />
+            {vehicles.length < 10 ? (
+              <button type="button" className="btn btn-secondary shrink-0" onClick={addVehicle}>
+                Add vehicle
+              </button>
+            ) : (
+              <p className="text-sm text-muted">A Stock Out can include at most 10 vehicles.</p>
+            )}
+          </div>
+          <div className="rounded-2xl bg-mint px-4 py-3 text-sm">
+            Released {releasedKg.toFixed(3)} kg · Vehicles {vehicleKgTotal.toFixed(3)} kg · Remaining{" "}
+            {(releasedKg - vehicleKgTotal).toFixed(3)} kg
+          </div>
+          <FieldError message={firstError(errors, "vehicles")} />
+          {vehicles.map((vehicle, index) => {
+            const expanded = isVehicleExpanded(vehicle.id);
+            const quantity = vehicleQuantities[index];
+            const summary = [
+              vehicle.vehicleRegistration.trim() || "Details pending",
+              quantity.ok ? formatEnteredQuantity(quantity) : "Quantity pending",
+            ].join(" · ");
+
+            return (
+              <div key={vehicle.id} className="rounded-2xl border border-line p-4">
+                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                  <button
+                    type="button"
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                    aria-expanded={expanded}
+                    onClick={() => toggleVehicle(vehicle.id)}
+                  >
+                    <svg
+                      className={`h-4 w-4 shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`}
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      aria-hidden="true"
+                    >
+                      <path d="M5 7.5 10 12.5 15 7.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    <span>
+                      <span className="block font-semibold">Vehicle {index + 1}</span>
+                      <span className="block text-sm text-muted">{summary}</span>
+                    </span>
+                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => toggleVehicle(vehicle.id)}
+                    >
+                      {expanded ? "Collapse" : "Expand"}
+                    </button>
+                    {vehicles.length > 1 ? (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => removeVehicle(vehicle.id)}
+                      >
+                        Remove vehicle
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                <div className={expanded ? "mt-4 space-y-4" : "hidden"}>
+                  <QuantityEntryFields
+                    idPrefix={`vehicle-${index}`}
+                    label={`Vehicle ${index + 1} quantity`}
+                    value={vehicle.quantity}
+                    onChange={(quantity) => updateVehicle(index, { quantity })}
+                  />
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <Field
+                      id={`vehicle-${index}-registration`}
+                      label="Vehicle registration"
+                      value={vehicle.vehicleRegistration}
+                      onChange={(vehicleRegistration) => updateVehicle(index, { vehicleRegistration })}
+                    />
+                    <Field
+                      id={`vehicle-${index}-type`}
+                      label="Vehicle type"
+                      value={vehicle.vehicleType}
+                      onChange={(vehicleType) => updateVehicle(index, { vehicleType })}
+                    />
+                    <Field
+                      id={`vehicle-${index}-transporter`}
+                      label="Transporter"
+                      value={vehicle.transporter}
+                      onChange={(transporter) => updateVehicle(index, { transporter })}
+                    />
+                    <Field
+                      id={`vehicle-${index}-driverName`}
+                      label="Driver name"
+                      value={vehicle.driverName}
+                      onChange={(driverName) => updateVehicle(index, { driverName })}
+                    />
+                    <Field
+                      id={`vehicle-${index}-driverCnic`}
+                      label="Driver CNIC"
+                      placeholder="00000-0000000-0"
+                      value={vehicle.driverCnic}
+                      onChange={(driverCnic) => updateVehicle(index, { driverCnic })}
+                    />
+                    <Field
+                      id={`vehicle-${index}-driverPhone`}
+                      label="Driver phone"
+                      placeholder="03001234567"
+                      value={vehicle.driverPhone}
+                      onChange={(driverPhone) => updateVehicle(index, { driverPhone })}
+                    />
+                    <Field
+                      id={`vehicle-${index}-licenceNumber`}
+                      label="Licence number"
+                      value={vehicle.licenceNumber}
+                      onChange={(licenceNumber) => updateVehicle(index, { licenceNumber })}
+                    />
+                    <Field
+                      id={`vehicle-${index}-licenceExpiry`}
+                      label="Licence expiry"
+                      type="date"
+                      value={vehicle.licenceExpiry}
+                      onChange={(licenceExpiry) => updateVehicle(index, { licenceExpiry })}
+                    />
+                  </div>
+                  {PHOTO_FIELDS.map((photo) => (
+                    <PhotoField
+                      key={photo.name}
+                      name={`vehicle-${index}-${photo.name}`}
+                      label={photo.label}
+                      file={vehicle.photos[photo.name] ?? null}
+                      onChange={(file) =>
+                        updateVehicle(index, {
+                          photos: { ...vehicle.photos, [photo.name]: file },
+                        })
+                      }
+                      optional={!requireAllFields}
+                    />
+                  ))}
+                  <label className="flex items-start gap-2 rounded-2xl px-3 py-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={vehicle.plateVisible}
+                      onChange={(event) => updateVehicle(index, { plateVisible: event.target.checked })}
+                    />
+                    <span>The number plate is visible in the front and back photos.</span>
+                  </label>
+                </div>
+              </div>
+            );
+          })}
         </section>
 
         <button
@@ -594,15 +732,32 @@ export function StockOutForm({
           <dl className="grid gap-3 text-sm md:grid-cols-2">
             <PreviewItem label="Wheat type" value={wheatType || "—"} />
             <PreviewItem
-              label="Requested"
-              value={requestedResolved.ok ? formatEnteredQuantity(requestedResolved) : "—"}
-            />
-            <PreviewItem
               label="Released"
               value={releasedResolved.ok ? formatEnteredQuantity(releasedResolved) : "—"}
             />
-            <PreviewItem label="Difference" value={`${differenceKg.toFixed(3)} kg`} />
+            <PreviewItem label="Vehicles" value={String(vehicles.length)} />
+            <PreviewItem
+              label="Destination"
+              value={
+                destinationProvince
+                  ? `${destinationPlace}, ${destinationDistrict}, ${destinationProvince}`
+                  : "—"
+              }
+            />
           </dl>
+          <ul className="mt-4 space-y-2 text-sm">
+            {vehiclesForStockOut().map((vehicle, index) => {
+              const quantity = resolveQuantityEntry(vehicle.quantity, {
+                label: `Vehicle ${index + 1} quantity`,
+              });
+              return (
+                <li key={vehicle.id} className="rounded-2xl bg-mint/60 px-4 py-3">
+                  Vehicle {index + 1}: {vehicle.vehicleRegistration || "—"} ·{" "}
+                  {quantity.ok ? formatEnteredQuantity(quantity) : "quantity missing"}
+                </li>
+              );
+            })}
+          </ul>
           <label
             className={`mt-5 flex items-start gap-2 rounded-2xl px-3 py-2 text-sm ${
               firstError(errors, "confirmLocked") ? "field-invalid" : ""
@@ -650,7 +805,6 @@ function Field({
   label,
   type = "text",
   placeholder,
-  hint,
   value,
   onChange,
   error,
@@ -659,7 +813,6 @@ function Field({
   label: string;
   type?: string;
   placeholder?: string;
-  hint?: string;
   value: string;
   onChange: (value: string) => void;
   error?: string;
@@ -679,7 +832,6 @@ function Field({
         aria-invalid={Boolean(error)}
         onChange={(event) => onChange(event.target.value)}
       />
-      {hint ? <p className="mt-1 text-xs text-muted">{hint}</p> : null}
       <FieldError message={error} />
     </div>
   );
@@ -689,19 +841,20 @@ function PhotoField({
   name,
   label,
   file,
-  error,
   onChange,
+  optional = false,
 }: {
   name: string;
   label: string;
   file: File | null;
-  error?: string;
   onChange: (file: File | null) => void;
+  optional?: boolean;
 }) {
   return (
     <div>
       <label htmlFor={name} className="mb-1 block text-sm font-medium">
         {label}
+        {optional ? <span className="font-normal text-muted"> · Optional</span> : null}
       </label>
       <input
         id={name}
@@ -709,14 +862,10 @@ function PhotoField({
         type="file"
         accept="image/jpeg,image/png,image/webp"
         capture="environment"
-        aria-invalid={Boolean(error)}
-        className={`block w-full rounded-2xl border border-dashed bg-[#f7fbf8] px-4 py-3 text-sm ${
-          error ? "field-invalid" : "border-line"
-        }`}
+        className="block w-full rounded-2xl border border-dashed border-line bg-[#f7fbf8] px-4 py-3 text-sm"
         onChange={(event) => onChange(event.target.files?.[0] ?? null)}
       />
       {file ? <p className="mt-1 text-xs text-muted">Selected: {file.name}</p> : null}
-      <FieldError message={error} />
     </div>
   );
 }

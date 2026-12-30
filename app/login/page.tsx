@@ -15,6 +15,10 @@ export default async function LoginPage() {
     redirect("/change-password");
   }
 
+  if (user?.role === "PROVINCE") {
+    redirect("/province");
+  }
+
   if (user) {
     redirect("/dashboard");
   }

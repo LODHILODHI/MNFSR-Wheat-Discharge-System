@@ -10,6 +10,7 @@ datasource db {
 enum Role {
   SUPER_ADMIN
   ADMIN
+  PROVINCE
 }
 
 enum WheatType {
@@ -44,6 +45,7 @@ enum LedgerSourceType {
 
 enum AttachmentEntityType {
   DISPATCH
+  DISPATCH_VEHICLE
   RECOVERY
   STOCK_IN
   COMPLAINT
@@ -102,6 +104,8 @@ model User {
   role               Role
   warehouseId        String?   @map("warehouse_id")
   activeWarehouseId  String?   @unique @map("active_warehouse_id")
+  province           String?
+  activeProvince     String?   @unique @map("active_province")
   isActive           Boolean   @default(true) @map("is_active")
   mustChangePassword Boolean   @default(true) @map("must_change_password")
   lastLoginAt        DateTime? @map("last_login_at")
@@ -126,9 +130,11 @@ model User {
   voidedDispatches       Dispatch[]         @relation("DispatchVoidedBy")
   voidedRecoveries       Recovery[]         @relation("RecoveryVoidedBy")
   reviewedRecoveries     Recovery[]         @relation("RecoveryReviewedBy")
+  provinceReceipts       DispatchReceipt[]  @relation("ReceiptReceivedBy")
 
   @@index([warehouseId])
   @@index([role, isActive])
+  @@index([province])
   @@map("users")
 }
 
@@ -302,7 +308,7 @@ model Dispatch {
   driverCnic               String       @map("driver_cnic")
   driverPhone              String       @map("driver_phone")
   licenceNumber            String       @map("licence_number")
-  licenceExpiry            DateTime     @map("licence_expiry") @db.Date
+  licenceExpiry            DateTime?    @map("licence_expiry") @db.Date
   plateVisibleConfirmed    Boolean      @map("plate_visible_confirmed")
   totalBags                Int          @map("total_bags")
   status                   RecordStatus @default(ACTIVE)
@@ -317,12 +323,15 @@ model Dispatch {
   createdBy User           @relation(fields: [createdById], references: [id])
   voidedBy  User?          @relation("DispatchVoidedBy", fields: [voidedById], references: [id])
   lines     DispatchLine[]
+  vehicles  DispatchVehicle[]
+  receipt   DispatchReceipt?
 
   @@index([warehouseId, createdAt])
   @@index([wheatType])
   @@index([vehicleRegistration])
   @@index([driverCnic])
   @@index([destinationPlace])
+  @@index([destinationProvince])
   @@map("dispatches")
 }
 
@@ -337,6 +346,76 @@ model DispatchLine {
 
   @@index([dispatchId])
   @@map("dispatch_lines")
+}
+
+model DispatchVehicle {
+  id                     String       @id @default(cuid())
+  dispatchId             String       @map("dispatch_id")
+  sortOrder              Int          @map("sort_order")
+  quantityKg             Decimal      @map("quantity_kg") @db.Decimal(14, 3)
+  quantityUnit           QuantityUnit @default(KG) @map("quantity_unit")
+  bagWeightKg            Decimal?     @map("bag_weight_kg") @db.Decimal(8, 3)
+  bags                   Int?
+  vehicleRegistration    String       @map("vehicle_registration")
+  vehicleType            String       @map("vehicle_type")
+  transporter            String
+  driverName             String       @map("driver_name")
+  driverCnic             String       @map("driver_cnic")
+  driverPhone            String       @map("driver_phone")
+  licenceNumber          String       @map("licence_number")
+  licenceExpiry          DateTime?    @map("licence_expiry") @db.Date
+  plateVisibleConfirmed  Boolean      @map("plate_visible_confirmed")
+  createdAt              DateTime     @default(now()) @map("created_at")
+
+  dispatch     Dispatch                  @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  receiptLines DispatchReceiptVehicle[]
+
+  @@unique([dispatchId, sortOrder])
+  @@index([dispatchId])
+  @@map("dispatch_vehicles")
+}
+
+model DispatchReceipt {
+  id           String   @id @default(cuid())
+  dispatchId   String   @unique @map("dispatch_id")
+  province     String
+  sentKg       Decimal  @map("sent_kg") @db.Decimal(14, 3)
+  receivedKg   Decimal  @map("received_kg") @db.Decimal(14, 3)
+  damagedKg    Decimal  @map("damaged_kg") @db.Decimal(14, 3)
+  remarks      String?  @db.Text
+  receivedById String   @map("received_by_id")
+  receivedAt   DateTime @default(now()) @map("received_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  dispatch   Dispatch                  @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  receivedBy User                      @relation("ReceiptReceivedBy", fields: [receivedById], references: [id])
+  vehicles   DispatchReceiptVehicle[]
+
+  @@index([province, receivedAt])
+  @@map("dispatch_receipts")
+}
+
+model DispatchReceiptVehicle {
+  id                  String       @id @default(cuid())
+  receiptId           String       @map("receipt_id")
+  dispatchVehicleId   String       @map("dispatch_vehicle_id")
+  sentKg              Decimal      @map("sent_kg") @db.Decimal(14, 3)
+  receivedKg          Decimal      @map("received_kg") @db.Decimal(14, 3)
+  receivedUnit        QuantityUnit @default(KG) @map("received_unit")
+  receivedBagWeightKg Decimal?     @map("received_bag_weight_kg") @db.Decimal(8, 3)
+  receivedBags        Int?         @map("received_bags")
+  damagedKg           Decimal      @map("damaged_kg") @db.Decimal(14, 3)
+  damagedUnit         QuantityUnit @default(KG) @map("damaged_unit")
+  damagedBagWeightKg  Decimal?     @map("damaged_bag_weight_kg") @db.Decimal(8, 3)
+  damagedBags         Int?         @map("damaged_bags")
+  reason              String?      @db.Text
+
+  receipt         DispatchReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  dispatchVehicle DispatchVehicle @relation(fields: [dispatchVehicleId], references: [id], onDelete: Cascade)
+
+  @@unique([receiptId, dispatchVehicleId])
+  @@index([dispatchVehicleId])
+  @@map("dispatch_receipt_vehicles")
 }
 
 model Recovery {

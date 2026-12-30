@@ -290,6 +290,46 @@ export async function deltasForQuantityOut(
   return deltas;
 }
 
+export async function deltasToSetGoodStockKg(
+  tx: Tx,
+  input: {
+    warehouseId: string;
+    wheatType: WheatType;
+    targetKg: Prisma.Decimal;
+  },
+) {
+  if (!isWholeKg(input.targetKg) || input.targetKg.lt(0)) {
+    throw new Error("Enter stock in whole kilograms.");
+  }
+
+  const balances = await tx.stockBalance.findMany({
+    where: {
+      warehouseId: input.warehouseId,
+      wheatType: input.wheatType,
+      condition: "GOOD",
+    },
+    select: { quantityKg: true },
+  });
+  const currentKg = balances
+    .reduce((total, balance) => total.add(balance.quantityKg), new Prisma.Decimal(0))
+    .toDecimalPlaces(3);
+  const targetKg = input.targetKg.toDecimalPlaces(3);
+
+  if (currentKg.equals(targetKg)) {
+    return [];
+  }
+
+  if (targetKg.gt(currentKg)) {
+    return deltasForQuantityIn(input.wheatType, targetKg.sub(currentKg), "GOOD");
+  }
+
+  return deltasForQuantityOut(tx, {
+    warehouseId: input.warehouseId,
+    wheatType: input.wheatType,
+    quantityKg: currentKg.sub(targetKg),
+  });
+}
+
 export function deltasForQuantityIn(
   wheatType: WheatType,
   quantityKg: Prisma.Decimal,

@@ -4,6 +4,7 @@ import { io } from "next/cache";
 import { AppShell } from "@/components/app-shell";
 import { WarehouseForm } from "@/components/warehouse-form";
 import { SetupCallout, StockLedgerTable, StockSummaryCards } from "@/components/stock-panels";
+import { WarehouseStockLogTable } from "@/components/warehouse-stock-log-table";
 import { WarehouseStockPosition } from "@/components/warehouse-stock-position";
 import { WarehouseTabs } from "@/components/warehouse-tabs";
 import { ButtonLink, Card, PageHeader, StatusBadge } from "@/components/ui";
@@ -17,6 +18,7 @@ import {
   listComplaintsForUser,
   listDispatchesForUser,
   listRecoveriesForUser,
+  listWarehouseStockLogs,
 } from "@/lib/queries";
 
 export const instant = false;
@@ -37,7 +39,7 @@ export default async function WarehouseDetailPage(
     (admin) => admin.isActive && admin.activeWarehouseId === warehouse.id,
   );
   const passcoReport = await getCanonicalPasscoReport();
-  const [overview, passcoZone, dispatches, recoveries, complaints] = await Promise.all([
+  const [overview, passcoZone, dispatches, recoveries, complaints, changeLogs] = await Promise.all([
     getWarehouseStockOverview(warehouse.id),
     passcoReport
       ? getPasscoZoneForUser(user, warehouse.id, passcoReport.id)
@@ -45,6 +47,7 @@ export default async function WarehouseDetailPage(
     listDispatchesForUser(user, warehouse.id),
     listRecoveriesForUser(user, warehouse.id),
     listComplaintsForUser(user, warehouse.id),
+    listWarehouseStockLogs(warehouse.id),
   ]);
   const displayName = passcoZone?.zone ?? passcoZoneName(warehouse);
   const movements = overview.ledger.filter((entry) => entry.sourceType !== "OPENING_STOCK");
@@ -63,6 +66,11 @@ export default async function WarehouseDetailPage(
             <ButtonLink href="/users" variant="secondary">
               Manage admins
             </ButtonLink>
+            {warehouse.setupCompletedAt ? (
+              <ButtonLink href={`/warehouses/${warehouse.id}/stock`}>
+                Edit stock figures
+              </ButtonLink>
+            ) : null}
           </>
         }
       />
@@ -73,6 +81,18 @@ export default async function WarehouseDetailPage(
         complaints={complaints}
         stockOutHref={`/stock-out/new?warehouseId=${warehouse.id}`}
         recoveryHref={`/recovery/new?warehouseId=${warehouse.id}`}
+        changeLogs={
+          <section className="space-y-4">
+            <div>
+              <p className="section-kicker">Super Admin</p>
+              <h3 className="mt-1 text-lg font-semibold">Change logs</h3>
+              <p className="mt-1 text-sm text-muted">
+                Each stock figure edit for this warehouse is recorded with the time, changed values, and who saved it.
+              </p>
+            </div>
+            <WarehouseStockLogTable logs={changeLogs} showWarehouse={false} />
+          </section>
+        }
         overview={
           <div className="space-y-6">
             {!warehouse.setupCompletedAt ? (

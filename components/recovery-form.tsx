@@ -60,10 +60,12 @@ export function RecoveryForm({
   warehouses,
   lockedWarehouseId,
   today,
+  requireAllFields = true,
 }: {
   warehouses: WarehouseOption[];
   lockedWarehouseId?: string;
   today: string;
+  requireAllFields?: boolean;
 }) {
   const [state, formAction] = useActionState(createRecoveryAction, undefined);
   const [pending, startTransition] = useTransition();
@@ -113,10 +115,10 @@ export function RecoveryForm({
     const next: FieldErrors = {};
     if (!warehouseId) next.warehouseId = ["Select a warehouse."];
     if (!wheatType) next.wheatType = ["Select Local or Imported wheat."];
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(recoveryDate)) {
+    if ((requireAllFields || recoveryDate) && !/^\d{4}-\d{2}-\d{2}$/.test(recoveryDate)) {
       next.recoveryDate = ["Enter a valid recovery date."];
     }
-    if (place.trim().length < 2) next.place = ["Place is required."];
+    if (requireAllFields && place.trim().length < 2) next.place = ["Place is required."];
     if (!goodResolved.ok) {
       next.goodQuantity = [goodResolved.message];
     }
@@ -126,23 +128,25 @@ export function RecoveryForm({
     if (goodResolved.ok && damagedResolved.ok && goodResolved.kg <= 0 && damagedResolved.kg <= 0) {
       next.goodQuantity = ["Enter a good or damaged quantity greater than 0."];
     }
-    if (recoveredFromName.trim().length < 2) next.recoveredFromName = ["Name is required."];
-    if (recoveredFromFather.trim().length < 2) {
+    if (requireAllFields && recoveredFromName.trim().length < 2) {
+      next.recoveredFromName = ["Name is required."];
+    }
+    if (requireAllFields && recoveredFromFather.trim().length < 2) {
       next.recoveredFromFather = ["Father name is required."];
     }
-    if (!isCnic(recoveredFromCnic)) {
+    if ((requireAllFields || recoveredFromCnic.trim()) && !isCnic(recoveredFromCnic)) {
       next.recoveredFromCnic = ["CNIC must be in the format 00000-0000000-0."];
     }
-    if (!isPakistanMobile(recoveredFromPhone)) {
+    if ((requireAllFields || recoveredFromPhone.trim()) && !isPakistanMobile(recoveredFromPhone)) {
       next.recoveredFromPhone = ["Enter a valid mobile number, for example 03001234567."];
     }
-    if (recoveredFromAddress.trim().length < 5) {
+    if (requireAllFields && recoveredFromAddress.trim().length < 5) {
       next.recoveredFromAddress = ["Address is required."];
     }
-    if (recoveringOfficerName.trim().length < 2) {
+    if (requireAllFields && recoveringOfficerName.trim().length < 2) {
       next.recoveringOfficerName = ["Recovering officer name is required."];
     }
-    if (reason.trim().length < 5) next.reason = ["Reason is required."];
+    if (requireAllFields && reason.trim().length < 5) next.reason = ["Reason is required."];
     return next;
   }
 
@@ -157,7 +161,7 @@ export function RecoveryForm({
     const formData = new FormData();
     formData.set("warehouseId", warehouseId);
     formData.set("wheatType", wheatType);
-    formData.set("recoveryDate", recoveryDate);
+    formData.set("recoveryDate", recoveryDate || today);
     formData.set("place", place);
     formData.set("recoveredFromName", recoveredFromName);
     formData.set("recoveredFromFather", recoveredFromFather);

@@ -2,7 +2,9 @@ import Link from "next/link";
 import { Tabs } from "@/components/tabs";
 import { ButtonLink, EmptyState, StatusBadge } from "@/components/ui";
 import { formatKarachiDate, formatKarachiDateTime } from "@/lib/datetime";
+import { formatKg } from "@/lib/decimal";
 import { formatStoredQuantity } from "@/lib/quantity-entry";
+import { receiptStatus } from "@/lib/receipt-status";
 
 type DispatchRow = {
   id: string;
@@ -14,8 +16,13 @@ type DispatchRow = {
   releasedBagWeightKg: { toString(): string } | null;
   releasedBags: number | null;
   destinationPlace: string;
+  destinationProvince: string;
   status: string;
   createdBy: { name: string };
+  receipt: {
+    receivedKg: { toString(): string };
+    damagedKg: { toString(): string };
+  } | null;
 };
 
 type RecoveryRow = {
@@ -53,6 +60,7 @@ export function WarehouseTabs({
   stockOutHref,
   recoveryHref,
   complaintAction,
+  changeLogs,
 }: {
   overview: React.ReactNode;
   dispatches: DispatchRow[];
@@ -61,6 +69,7 @@ export function WarehouseTabs({
   stockOutHref: string;
   recoveryHref: string;
   complaintAction?: React.ReactNode;
+  changeLogs?: React.ReactNode;
 }) {
   return (
     <Tabs
@@ -99,6 +108,16 @@ export function WarehouseTabs({
             />
           ),
         },
+        ...(changeLogs
+          ? [
+              {
+                id: "change-logs",
+                label: "Change logs",
+                hint: "Stock figure edits for this warehouse. Super Admin only.",
+                content: changeLogs,
+              },
+            ]
+          : []),
       ]}
     />
   );
@@ -129,7 +148,8 @@ function WarehouseStockOutPanel({
             <tr>
               <th>Challan</th>
               <th>Type</th>
-              <th>Released</th>
+              <th>Sent</th>
+              <th>Received</th>
               <th>Destination</th>
               <th>Status</th>
               <th>Recorded by</th>
@@ -138,12 +158,14 @@ function WarehouseStockOutPanel({
           <tbody>
             {dispatches.length === 0 ? (
               <tr>
-                <td colSpan={6}>
+                <td colSpan={7}>
                   <EmptyState>No Stock Out records for this warehouse yet.</EmptyState>
                 </td>
               </tr>
             ) : (
-              dispatches.map((dispatch) => (
+              dispatches.map((dispatch) => {
+                const status = receiptStatus(dispatch);
+                return (
                 <tr key={dispatch.id}>
                   <td>
                     <Link href={`/stock-out/${dispatch.id}`} className="font-medium text-brand">
@@ -162,15 +184,15 @@ function WarehouseStockOutPanel({
                       bags: dispatch.releasedBags,
                     })}
                   </td>
-                  <td>{dispatch.destinationPlace}</td>
+                  <td>{dispatch.receipt ? formatKg(dispatch.receipt.receivedKg.toString()) : "—"}</td>
+                  <td>{dispatch.destinationPlace || "—"}</td>
                   <td>
-                    <StatusBadge tone={dispatch.status === "ACTIVE" ? "ok" : "muted"}>
-                      {dispatch.status}
-                    </StatusBadge>
+                    <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
                   </td>
                   <td>{dispatch.createdBy.name}</td>
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>

@@ -23,8 +23,8 @@ export function AuthScreen({
             Wheat discharge and warehouse portal
           </h1>
           <p className="mt-4 max-w-md text-sm leading-6 text-white/75">
-            Secure access for MNFSR super admins and warehouse admins. Local and
-            imported wheat stay separate in every warehouse record.
+            Secure access for MNFSR super admins, warehouse admins, and province
+            users. Local and imported wheat stay separate in every warehouse record.
           </p>
         </div>
         <div className="flex flex-1 items-center justify-center py-10">

@@ -228,7 +228,10 @@ function sheet(name: string, columns: ReportColumn[], rows: Array<Record<string,
   return { name, columns, rows };
 }
 
-async function attachmentCounts(entityType: "STOCK_IN" | "DISPATCH" | "RECOVERY" | "COMPLAINT", ids: string[]) {
+async function attachmentCounts(
+  entityType: "STOCK_IN" | "DISPATCH" | "DISPATCH_VEHICLE" | "RECOVERY" | "COMPLAINT",
+  ids: string[],
+) {
   if (ids.length === 0) return new Map<string, { count: number; names: string }>();
 
   const attachments = await prisma.attachment.findMany({
@@ -758,59 +761,94 @@ async function buildStockOut(filters: ReportFilters): Promise<ReportSheet[]> {
       createdBy: { select: { name: true } },
       voidedBy: { select: { name: true } },
       lines: { orderBy: { bagWeightKg: "asc" } },
+      vehicles: { orderBy: { sortOrder: "asc" } },
+      receipt: {
+        include: {
+          vehicles: true,
+        },
+      },
     },
   });
   const files = await attachmentCounts("DISPATCH", records.map((record) => record.id));
+  const vehicleFiles = await attachmentCounts(
+    "DISPATCH_VEHICLE",
+    records.flatMap((record) => record.vehicles.map((vehicle) => vehicle.id)),
+  );
 
   const rows = records.flatMap((record) => {
-    const attachment = files.get(record.id);
-    const base = {
-      createdAt: formatKarachiDateTime(record.createdAt),
-      challan: record.challanNumber,
-      warehouseCode: record.warehouse.code,
-      warehouseName: record.warehouse.name,
-      wheatType: wheatLabel(record.wheatType),
-      requestedKg: kg(record.requestedKg),
-      releasedKg: kg(record.releasedKg),
-      differenceKg: kg(record.differenceKg),
-      requestReference: record.requestReference ?? "",
-      requestDate: record.requestDate ? formatKarachiDate(record.requestDate) : "",
-      overReleaseRemark: record.overReleaseRemark ?? "",
-      destinationPlace: record.destinationPlace,
-      destinationProvince: record.destinationProvince,
-      destinationDistrict: record.destinationDistrict,
-      destinationAddress: record.destinationAddress,
-      receiverName: record.receiverName,
-      receiverPhone: record.receiverPhone,
-      vehicleRegistration: record.vehicleRegistration,
-      vehicleType: record.vehicleType,
-      transporter: record.transporter,
-      driverName: record.driverName,
-      driverCnic: record.driverCnic,
-      driverPhone: record.driverPhone,
-      licenceNumber: record.licenceNumber,
-      licenceExpiry: formatKarachiDate(record.licenceExpiry),
-      plateVisible: record.plateVisibleConfirmed ? "Yes" : "No",
-      totalBags: String(record.totalBags),
-      status: record.status,
-      createdBy: record.createdBy.name,
-      voidedBy: record.voidedBy?.name ?? "",
-      voidedAt: record.voidedAt ? formatKarachiDateTime(record.voidedAt) : "",
-      voidReason: record.voidReason ?? "",
-      attachmentCount: String(attachment?.count ?? 0),
-      attachmentNames: attachment?.names ?? "",
-    };
+    const vehicles =
+      record.vehicles.length > 0
+        ? record.vehicles
+        : [
+            {
+              id: record.id,
+              sortOrder: 1,
+              quantityKg: record.releasedKg,
+              vehicleRegistration: record.vehicleRegistration,
+              vehicleType: record.vehicleType,
+              transporter: record.transporter,
+              driverName: record.driverName,
+              driverCnic: record.driverCnic,
+              driverPhone: record.driverPhone,
+              licenceNumber: record.licenceNumber,
+              licenceExpiry: record.licenceExpiry,
+              plateVisibleConfirmed: record.plateVisibleConfirmed,
+            },
+          ];
 
-    if (record.lines.length === 0) {
-      return [{ ...base, bagWeightKg: "", lineBags: "", lineKg: "" }];
-    }
-
-    return record.lines.map((line) => ({
-      ...base,
-      bagWeightKg: kg(line.bagWeightKg),
-      lineBags: String(line.numberOfBags),
-      lineKg: kg(line.totalKg),
-    }));
+    return vehicles.map((vehicle) => {
+      const attachment = vehicleFiles.get(vehicle.id) ?? files.get(record.id);
+      const receiptLine = record.receipt?.vehicles.find((line) => line.dispatchVehicleId === vehicle.id);
+      return {
+        createdAt: formatKarachiDateTime(record.createdAt),
+        challan: record.challanNumber,
+        warehouseCode: record.warehouse.code,
+        warehouseName: record.warehouse.name,
+        wheatType: wheatLabel(record.wheatType),
+        releasedKg: kg(record.releasedKg),
+        vehicleCount: String(vehicles.length),
+        requestReference: record.requestReference ?? "",
+        requestDate: record.requestDate ? formatKarachiDate(record.requestDate) : "",
+        destinationPlace: record.destinationPlace,
+        destinationProvince: record.destinationProvince,
+        destinationDistrict: record.destinationDistrict,
+        destinationAddress: record.destinationAddress,
+        receiverName: record.receiverName,
+        receiverPhone: record.receiverPhone,
+        vehicleNumber: String(vehicle.sortOrder),
+        vehicleQuantityKg: kg(vehicle.quantityKg),
+        vehicleReceivedKg: receiptLine ? kg(receiptLine.receivedKg) : "",
+        vehicleDamagedKg: receiptLine ? kg(receiptLine.damagedKg) : "",
+        receiptReason: receiptLine?.reason ?? "",
+        receiptStatus: record.receipt
+          ? Number(record.receipt.receivedKg.toString()) === Number(record.releasedKg.toString()) &&
+            Number(record.receipt.damagedKg.toString()) === 0
+            ? "Received"
+            : "Received with difference"
+          : record.destinationProvince
+            ? "In transit"
+            : "Province not set",
+        receivedKg: record.receipt ? kg(record.receipt.receivedKg) : "",
+        damagedKg: record.receipt ? kg(record.receipt.damagedKg) : "",
+        vehicleRegistration: vehicle.vehicleRegistration,
+        vehicleType: vehicle.vehicleType,
+        transporter: vehicle.transporter,
+        driverName: vehicle.driverName,
+        driverCnic: vehicle.driverCnic,
+        driverPhone: vehicle.driverPhone,
+        licenceNumber: vehicle.licenceNumber,
+        licenceExpiry: vehicle.licenceExpiry ? formatKarachiDate(vehicle.licenceExpiry) : "",
+        plateVisible: vehicle.plateVisibleConfirmed ? "Yes" : "No",
+        totalBags: String(record.totalBags),
+        status: record.status,
+        createdBy: record.createdBy.name,
+        voidedBy: record.voidedBy?.name ?? "",
+        voidedAt: record.voidedAt ? formatKarachiDateTime(record.voidedAt) : "",
+        voidReason: record.voidReason ?? "",
+        attachmentCount: String(attachment?.count ?? 0),
+        attachmentNames: attachment?.names ?? "",
+      };
+    });
   });
 
   return [
@@ -822,18 +860,24 @@ async function buildStockOut(filters: ReportFilters): Promise<ReportSheet[]> {
         { key: "warehouseCode", label: "Code" },
         { key: "warehouseName", label: "Warehouse" },
         { key: "wheatType", label: "Type" },
-        { key: "requestedKg", label: "Requested kg" },
         { key: "releasedKg", label: "Released kg" },
-        { key: "differenceKg", label: "Difference kg" },
+        { key: "receivedKg", label: "Received kg" },
+        { key: "damagedKg", label: "Damaged kg" },
+        { key: "receiptStatus", label: "Receipt status" },
+        { key: "vehicleCount", label: "Vehicles" },
         { key: "requestReference", label: "Request reference" },
         { key: "requestDate", label: "Request date" },
-        { key: "overReleaseRemark", label: "Over-release remark" },
         { key: "destinationPlace", label: "Destination" },
         { key: "destinationProvince", label: "Dest. province" },
         { key: "destinationDistrict", label: "Dest. district" },
         { key: "destinationAddress", label: "Dest. address" },
         { key: "receiverName", label: "Receiver" },
         { key: "receiverPhone", label: "Receiver phone" },
+        { key: "vehicleNumber", label: "Vehicle no." },
+        { key: "vehicleQuantityKg", label: "Vehicle kg" },
+        { key: "vehicleReceivedKg", label: "Vehicle received kg" },
+        { key: "vehicleDamagedKg", label: "Vehicle damaged kg" },
+        { key: "receiptReason", label: "Receipt reason" },
         { key: "vehicleRegistration", label: "Vehicle" },
         { key: "vehicleType", label: "Vehicle type" },
         { key: "transporter", label: "Transporter" },
@@ -843,9 +887,6 @@ async function buildStockOut(filters: ReportFilters): Promise<ReportSheet[]> {
         { key: "licenceNumber", label: "Licence" },
         { key: "licenceExpiry", label: "Licence expiry" },
         { key: "plateVisible", label: "Plate visible" },
-        { key: "bagWeightKg", label: "Bag weight kg" },
-        { key: "lineBags", label: "Line bags" },
-        { key: "lineKg", label: "Line kg" },
         { key: "totalBags", label: "Total bags" },
         { key: "status", label: "Status" },
         { key: "createdBy", label: "Created by" },

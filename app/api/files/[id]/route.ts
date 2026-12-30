@@ -34,6 +34,12 @@ export async function GET(
       select: { warehouseId: true },
     });
     warehouseId = dispatch?.warehouseId ?? null;
+  } else if (attachment.entityType === "DISPATCH_VEHICLE") {
+    const vehicle = await prisma.dispatchVehicle.findUnique({
+      where: { id: attachment.entityId },
+      select: { dispatch: { select: { warehouseId: true } } },
+    });
+    warehouseId = vehicle?.dispatch.warehouseId ?? null;
   } else if (attachment.entityType === "COMPLAINT") {
     const complaint = await prisma.complaint.findUnique({
       where: { id: attachment.entityId },

@@ -18,7 +18,7 @@ import {
   runStockTransaction,
 } from "@/lib/stock";
 import { collectUploadFiles, saveUploads, validateUploads } from "@/lib/uploads";
-import { recoverySchema, type RecoveryFormState } from "@/lib/validations/recovery";
+import { recoverySchemaFor, type RecoveryFormState } from "@/lib/validations/recovery";
 
 function karachiStamp(date = new Date()) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -43,7 +43,8 @@ export async function createRecoveryAction(
   const warehouseId =
     user.role === "ADMIN" ? user.warehouseId ?? "" : String(formData.get("warehouseId") ?? "");
 
-  const parsed = recoverySchema.safeParse({
+  const requireAllFields = user.role !== "SUPER_ADMIN";
+  const parsed = recoverySchemaFor(requireAllFields).safeParse({
     warehouseId,
     wheatType: formData.get("wheatType"),
     recoveredFromName: formData.get("recoveredFromName"),
@@ -102,7 +103,8 @@ export async function createRecoveryAction(
     return { errors: { goodQuantity: ["Enter a good or damaged quantity greater than 0."] } };
   }
 
-  if (parsed.data.recoveryDate > todayInKarachi()) {
+  const recoveryDate = parsed.data.recoveryDate || todayInKarachi();
+  if (recoveryDate > todayInKarachi()) {
     return { errors: { recoveryDate: ["Recovery date cannot be in the future."] } };
   }
 
@@ -193,7 +195,7 @@ export async function createRecoveryAction(
           recoveredFromCnic: parsed.data.recoveredFromCnic,
           recoveredFromPhone: parsed.data.recoveredFromPhone,
           recoveredFromAddress: parsed.data.recoveredFromAddress,
-          recoveryDate: dateOnlyUtc(parsed.data.recoveryDate),
+          recoveryDate: dateOnlyUtc(recoveryDate),
           place: parsed.data.place,
           reason: parsed.data.reason,
           firCaseNumber: parsed.data.firCaseNumber,

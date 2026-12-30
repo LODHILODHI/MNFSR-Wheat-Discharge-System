@@ -6,6 +6,7 @@ import { PrintButton } from "@/components/print-button";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
 import { formatKarachiDateTime } from "@/lib/datetime";
+import { shownJoin } from "@/lib/display-text";
 import { formatKg } from "@/lib/decimal";
 import { formatStoredQuantity } from "@/lib/quantity-entry";
 import { getDispatchForUser } from "@/lib/queries";
@@ -30,7 +31,7 @@ export default async function GatePassPage(
         <PageHeader
           eyebrow="Gate pass"
           title={dispatch.challanNumber}
-          description="Print this pass for the truck leaving the warehouse."
+          description="Print this pass for the vehicles leaving the warehouse."
           actions={
             <>
               <ButtonLink href={`/stock-out/${dispatch.id}`} variant="secondary">
@@ -64,11 +65,57 @@ export default async function GatePassPage(
               bags: dispatch.releasedBags,
             })}
           />
-          <Item label="Destination" value={`${dispatch.destinationPlace}, ${dispatch.destinationDistrict}, ${dispatch.destinationProvince}`} />
-          <Item label="Receiver" value={`${dispatch.receiverName} · ${dispatch.receiverPhone}`} />
-          <Item label="Vehicle" value={dispatch.vehicleRegistration} />
-          <Item label="Driver" value={`${dispatch.driverName} · ${dispatch.driverCnic}`} />
+          <Item
+            label="Destination"
+            value={shownJoin(
+              [dispatch.destinationPlace, dispatch.destinationDistrict, dispatch.destinationProvince],
+              ", ",
+            )}
+          />
+          <Item label="Receiver" value={shownJoin([dispatch.receiverName, dispatch.receiverPhone])} />
+          <Item label="Vehicles" value={String(dispatch.vehicles.length || 1)} />
         </dl>
+        <table className="data-table mt-6">
+          <thead>
+            <tr>
+              <th>Vehicle</th>
+              <th>Quantity</th>
+              <th>Driver</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(dispatch.vehicles.length > 0
+              ? dispatch.vehicles
+              : [
+                  {
+                    id: dispatch.id,
+                    vehicleRegistration: dispatch.vehicleRegistration,
+                    quantityKg: dispatch.releasedKg,
+                    quantityUnit: dispatch.releasedUnit,
+                    bagWeightKg: dispatch.releasedBagWeightKg,
+                    bags: dispatch.releasedBags,
+                    driverName: dispatch.driverName,
+                    driverCnic: dispatch.driverCnic,
+                  },
+                ]
+            ).map((vehicle) => (
+              <tr key={vehicle.id}>
+                <td>{vehicle.vehicleRegistration || "—"}</td>
+                <td>
+                  {formatStoredQuantity({
+                    unit: vehicle.quantityUnit,
+                    kg: vehicle.quantityKg,
+                    bagWeightKg: vehicle.bagWeightKg,
+                    bags: vehicle.bags,
+                  })}
+                </td>
+                <td>
+                  {shownJoin([vehicle.driverName, vehicle.driverCnic])}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
         <table className="data-table mt-6">
           <thead>
             <tr>

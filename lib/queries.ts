@@ -190,6 +190,22 @@ export async function getWarehouseForUser(user: SessionUser, warehouseId: string
   });
 }
 
+export async function listProvinceAccounts() {
+  return prisma.user.findMany({
+    where: { role: "PROVINCE" },
+    orderBy: [{ isActive: "desc" }, { province: "asc" }, { name: "asc" }],
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      province: true,
+      activeProvince: true,
+      isActive: true,
+      lastLoginAt: true,
+    },
+  });
+}
+
 export async function listAdminAccounts() {
   return prisma.user.findMany({
     where: { role: "ADMIN" },
@@ -309,6 +325,14 @@ export async function listDispatchesForUser(user: SessionUser, warehouseId?: str
     include: {
       warehouse: { select: { id: true, name: true, code: true } },
       createdBy: { select: { name: true } },
+      _count: { select: { vehicles: true } },
+      receipt: {
+        select: {
+          receivedKg: true,
+          damagedKg: true,
+          receivedAt: true,
+        },
+      },
     },
   });
 }
@@ -322,6 +346,13 @@ export async function getDispatchForUser(user: SessionUser, dispatchId: string) 
       },
       createdBy: { select: { name: true, email: true } },
       lines: { orderBy: { bagWeightKg: "asc" } },
+      vehicles: { orderBy: { sortOrder: "asc" } },
+      receipt: {
+        include: {
+          receivedBy: { select: { name: true } },
+          vehicles: true,
+        },
+      },
     },
   });
 
@@ -331,12 +362,29 @@ export async function getDispatchForUser(user: SessionUser, dispatchId: string) 
 
   assertWarehouseAccess(user, dispatch.warehouseId);
 
+  const vehicleIds = dispatch.vehicles.map((vehicle) => vehicle.id);
   const attachments = await prisma.attachment.findMany({
-    where: { entityType: "DISPATCH", entityId: dispatch.id },
+    where: {
+      OR: [
+        { entityType: "DISPATCH", entityId: dispatch.id },
+        ...(vehicleIds.length > 0
+          ? [{ entityType: "DISPATCH_VEHICLE" as const, entityId: { in: vehicleIds } }]
+          : []),
+      ],
+    },
     orderBy: { createdAt: "asc" },
   });
 
-  return { ...dispatch, attachments };
+  return {
+    ...dispatch,
+    attachments,
+    vehicles: dispatch.vehicles.map((vehicle) => ({
+      ...vehicle,
+      attachments: attachments.filter(
+        (file) => file.entityType === "DISPATCH_VEHICLE" && file.entityId === vehicle.id,
+      ),
+    })),
+  };
 }
 
 export async function listGoodStockForDispatch(user: SessionUser) {
@@ -425,6 +473,19 @@ export async function getRecoveryForUser(user: SessionUser, recoveryId: string) 
     attachments,
     overCapacity: Boolean(capacityKg && stock.totals.totalKg.gt(capacityKg)),
   };
+}
+
+export async function listWarehouseStockLogs(warehouseId?: string) {
+  return prisma.auditLog.findMany({
+    where: {
+      entityType: "warehouse_stock",
+      action: "UPDATE",
+      ...(warehouseId ? { entityId: warehouseId } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+    take: 300,
+    include: { user: { select: { name: true, email: true } } },
+  });
 }
 
 export async function countNewRecoveries() {
@@ -794,4 +855,55 @@ export async function getDashboardStats(user: SessionUser) {
       })
       .slice(0, 5),
   };
+}
+
+export async function listProvinceDispatches(user: SessionUser) {
+  if (user.role !== "PROVINCE" || !user.province) {
+    return [];
+  }
+
+  return prisma.dispatch.findMany({
+    where: {
+      status: "ACTIVE",
+      destinationProvince: user.province,
+    },
+    orderBy: { createdAt: "desc" },
+    include: {
+      warehouse: { select: { id: true, name: true, code: true } },
+      _count: { select: { vehicles: true } },
+      receipt: {
+        select: {
+          receivedKg: true,
+          damagedKg: true,
+          receivedAt: true,
+        },
+      },
+    },
+  });
+}
+
+export async function getProvinceDispatch(user: SessionUser, dispatchId: string) {
+  if (user.role !== "PROVINCE" || !user.province) {
+    return null;
+  }
+
+  const dispatch = await prisma.dispatch.findUnique({
+    where: { id: dispatchId },
+    include: {
+      warehouse: { select: { id: true, name: true, code: true } },
+      vehicles: { orderBy: { sortOrder: "asc" } },
+      receipt: {
+        include: {
+          receivedBy: { select: { name: true } },
+          vehicles: true,
+        },
+      },
+    },
+  });
+
+  if (!dispatch || dispatch.destinationProvince !== user.province) {
+    return null;
+  }
+
+  return dispatch;
 }

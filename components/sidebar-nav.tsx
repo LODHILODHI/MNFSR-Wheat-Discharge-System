@@ -18,6 +18,14 @@ function NavIcon({ href }: { href: string }) {
       </svg>
     );
   }
+  if (href.startsWith("/warehouse-stock-log")) {
+    return (
+      <svg className={common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <path d="M5 4h14v16H5V4Z" />
+        <path d="M8 8h8M8 12h8M8 16h5" />
+      </svg>
+    );
+  }
   if (href.startsWith("/warehouses") || href.startsWith("/warehouse")) {
     return (
       <svg className={common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">

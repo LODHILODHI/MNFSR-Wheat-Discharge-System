@@ -15,13 +15,19 @@ export async function AppShell({
   children: React.ReactNode;
   wide?: boolean;
 }) {
-  const roleLabel = user.role === "SUPER_ADMIN" ? "Super Admin" : "Warehouse Admin";
+  const roleLabel =
+    user.role === "SUPER_ADMIN"
+      ? "Super Admin"
+      : user.role === "PROVINCE"
+        ? "Province"
+        : "Warehouse Admin";
   const newRecoveries = user.role === "SUPER_ADMIN" ? await countNewRecoveries() : 0;
   const items =
     user.role === "SUPER_ADMIN"
       ? [
           { href: "/dashboard", label: "Overview" },
           { href: "/warehouses", label: "Warehouses" },
+          { href: "/warehouse-stock-log", label: "Stock change log" },
           { href: "/stock-out", label: "Stock Out" },
           { href: "/recovery", label: "Recovery", badge: newRecoveries },
           { href: "/complaints", label: "Complaints" },
@@ -29,7 +35,12 @@ export async function AppShell({
           { href: "/users", label: "Users" },
           { href: "/account/password", label: "Change password" },
         ]
-      : user.setupCompleted
+      : user.role === "PROVINCE"
+        ? [
+            { href: "/province", label: "Receipts" },
+            { href: "/account/password", label: "Change password" },
+          ]
+        : user.setupCompleted
         ? [
             { href: "/dashboard", label: "Overview" },
             { href: "/warehouse", label: "My warehouse" },
@@ -57,6 +68,7 @@ export async function AppShell({
             <p className="text-xs text-white/70">
               {roleLabel}
               {user.warehouseCode ? ` · ${user.warehouseCode}` : ""}
+              {user.province ? ` · ${user.province}` : ""}
             </p>
             <form action={logoutAction} className="mt-3">
               <button

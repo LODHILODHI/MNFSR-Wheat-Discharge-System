@@ -14,6 +14,7 @@ export type SessionUser = {
   warehouseId: string | null;
   warehouseName: string | null;
   warehouseCode: string | null;
+  province: string | null;
   setupCompleted: boolean;
   mustChangePassword: boolean;
 };
@@ -60,6 +61,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     warehouseId: user.warehouseId,
     warehouseName: user.warehouse?.name ?? null,
     warehouseCode: user.warehouse?.code ?? null,
+    province: user.province,
     setupCompleted: Boolean(user.warehouse?.setupCompletedAt),
     mustChangePassword: user.mustChangePassword,
   };
@@ -83,8 +85,19 @@ export async function requirePasswordChanged() {
 
 export async function requireAppUser() {
   const user = await requirePasswordChanged();
+  if (user.role === "PROVINCE") {
+    redirect("/province");
+  }
   if (user.role === "ADMIN" && user.warehouseId && !user.setupCompleted) {
     redirect("/warehouse/setup");
+  }
+  return user;
+}
+
+export async function requireProvinceUser() {
+  const user = await requirePasswordChanged();
+  if (user.role !== "PROVINCE" || !user.province) {
+    redirect("/dashboard");
   }
   return user;
 }
@@ -122,6 +135,10 @@ export function scopedWarehouseId(user: SessionUser, requestedWarehouseId?: stri
       throw new Error("This admin account is not assigned to a warehouse.");
     }
     return user.warehouseId;
+  }
+
+  if (user.role === "PROVINCE") {
+    throw new Error("Province accounts cannot open warehouse records.");
   }
 
   return requestedWarehouseId ?? null;

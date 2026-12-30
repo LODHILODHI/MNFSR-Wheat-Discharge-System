@@ -7,6 +7,8 @@ import { formatKarachiDateTime } from "@/lib/datetime";
 import { formatStoredQuantity } from "@/lib/quantity-entry";
 import { passcoZoneName } from "@/lib/passco-calc";
 import { listDispatchesForUser } from "@/lib/queries";
+import { receiptStatus } from "@/lib/receipt-status";
+import { formatKg } from "@/lib/decimal";
 
 export const instant = false;
 
@@ -20,7 +22,7 @@ export default async function StockOutListPage() {
       <PageHeader
         eyebrow="Dispatch"
         title="Stock Out"
-        description="Each Stock Out releases GOOD wheat for one truck and one wheat type."
+        description="Each Stock Out releases GOOD wheat for one destination and one wheat type, split across the vehicles that carry it."
         actions={<ButtonLink href="/stock-out/new">New Stock Out</ButtonLink>}
       />
 
@@ -31,7 +33,9 @@ export default async function StockOutListPage() {
               <th>Challan</th>
               <th>Warehouse</th>
               <th>Type</th>
-              <th>Released</th>
+              <th>Sent</th>
+              <th>Received</th>
+              <th>Vehicles</th>
               <th>Destination</th>
               <th>Status</th>
             </tr>
@@ -39,12 +43,14 @@ export default async function StockOutListPage() {
           <tbody>
             {dispatches.length === 0 ? (
               <tr>
-                <td colSpan={6}>
+                <td colSpan={8}>
                   <EmptyState>No Stock Out records yet.</EmptyState>
                 </td>
               </tr>
             ) : (
-              dispatches.map((dispatch) => (
+              dispatches.map((dispatch) => {
+                const status = receiptStatus(dispatch);
+                return (
                 <tr key={dispatch.id}>
                   <td>
                     <Link href={`/stock-out/${dispatch.id}`} className="font-medium text-brand">
@@ -66,14 +72,15 @@ export default async function StockOutListPage() {
                       bags: dispatch.releasedBags,
                     })}
                   </td>
-                  <td>{dispatch.destinationPlace}</td>
+                  <td>{dispatch.receipt ? formatKg(dispatch.receipt.receivedKg) : "—"}</td>
+                  <td>{dispatch._count.vehicles || 1}</td>
+                  <td>{dispatch.destinationPlace || "—"}</td>
                   <td>
-                    <StatusBadge tone={dispatch.status === "ACTIVE" ? "ok" : "muted"}>
-                      {dispatch.status}
-                    </StatusBadge>
+                    <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
                   </td>
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>

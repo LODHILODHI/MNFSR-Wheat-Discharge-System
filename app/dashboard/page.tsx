@@ -107,7 +107,7 @@ export default async function DashboardPage() {
                           <p className="font-medium">{dispatch.challanNumber}</p>
                           <p className="text-xs text-muted">
                             {dispatch.wheatType === "LOCAL" ? "Local" : "Imported"} ·{" "}
-                            {dispatch.destinationPlace}
+                            {dispatch.destinationPlace || "—"}
                           </p>
                         </div>
                         <div className="text-right">

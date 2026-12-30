@@ -12,6 +12,10 @@ export default async function WarehouseSetupPage() {
   await io();
   const user = await requirePasswordChanged();
 
+  if (user.role === "PROVINCE") {
+    redirect("/province");
+  }
+
   if (user.role !== "ADMIN" || !user.warehouseId) {
     redirect("/dashboard");
   }

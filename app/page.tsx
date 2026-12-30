@@ -20,5 +20,9 @@ export default async function HomePage() {
     redirect("/warehouse/setup");
   }
 
+  if (user.role === "PROVINCE") {
+    redirect("/province");
+  }
+
   redirect("/dashboard");
 }

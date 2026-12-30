@@ -70,6 +70,27 @@ export function normalizePasscoMt(value: string, allowNegative = false) {
   return fromMilli(toMilli(trimmed));
 }
 
+export function roundPasscoMt(value: string, allowNegative = false) {
+  const trimmed = value.trim();
+  if (!/^-?\d+(\.\d+)?$/.test(trimmed)) {
+    return null;
+  }
+
+  const negative = trimmed.startsWith("-");
+  const raw = negative ? trimmed.slice(1) : trimmed;
+  const [whole, fraction = ""] = raw.split(".");
+  const extra = fraction.slice(3);
+  const head = `${negative ? "-" : ""}${whole}.${(fraction + "000").slice(0, 3)}`;
+  let milli = toMilli(head);
+  if (extra && Number(extra[0]) >= 5) {
+    milli += negative ? -1n : 1n;
+  }
+  if (!allowNegative && milli < 0n) {
+    return null;
+  }
+  return fromMilli(milli);
+}
+
 export function emptyPasscoInput(): PasscoInputFigures {
   return {
     openingLocal: "0.000",

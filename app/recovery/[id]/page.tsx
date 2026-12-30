@@ -5,6 +5,7 @@ import { RecoveryReviewForm } from "@/components/recovery-review-form";
 import { ButtonLink, Card, PageHeader, StatusBadge } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
 import { formatKarachiDate, formatKarachiDateTime } from "@/lib/datetime";
+import { shownJoin, shownText } from "@/lib/display-text";
 import { formatKg } from "@/lib/decimal";
 import { formatStoredQuantity } from "@/lib/quantity-entry";
 import { getRecoveryForUser } from "@/lib/queries";
@@ -56,8 +57,8 @@ export default async function RecoveryDetailPage(
         <dl className="grid gap-4 md:grid-cols-2">
           <Item label="Wheat type" value={recovery.wheatType === "LOCAL" ? "Local" : "Imported"} />
           <Item label="Recovery date" value={formatKarachiDate(recovery.recoveryDate)} />
-          <Item label="Place" value={recovery.place} />
-          <Item label="Recovering officer" value={recovery.recoveringOfficerName} />
+          <Item label="Place" value={shownText(recovery.place)} />
+          <Item label="Recovering officer" value={shownText(recovery.recoveringOfficerName)} />
           <Item
             label="Good stock added"
             value={formatStoredQuantity({
@@ -78,15 +79,15 @@ export default async function RecoveryDetailPage(
           />
           <Item
             label="Recovered from"
-            value={`${recovery.recoveredFromName} · ${recovery.recoveredFromFather}`}
+            value={shownJoin([recovery.recoveredFromName, recovery.recoveredFromFather])}
           />
           <Item
             label="CNIC and phone"
-            value={`${recovery.recoveredFromCnic} · ${recovery.recoveredFromPhone}`}
+            value={shownJoin([recovery.recoveredFromCnic, recovery.recoveredFromPhone])}
           />
-          <Item label="Address" value={recovery.recoveredFromAddress} />
+          <Item label="Address" value={shownText(recovery.recoveredFromAddress)} />
           <Item label="FIR / case" value={recovery.firCaseNumber || "Not recorded"} />
-          <Item label="Reason" value={recovery.reason} />
+          <Item label="Reason" value={shownText(recovery.reason)} />
           <Item label="Remarks" value={recovery.remarks || "None"} />
           <Item label="Recorded by" value={recovery.createdBy.name} />
           <Item

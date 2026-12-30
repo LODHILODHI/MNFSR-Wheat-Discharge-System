@@ -5,7 +5,12 @@ const nextConfig: NextConfig = {
   experimental: {
     agentFeedback: true,
     serverActions: {
-      bodySizeLimit: "40mb",
+      bodySizeLimit: "320mb",
+      allowedOrigins: [
+        "wmd.mnfsr.gov.pk",
+        "ndisb.gov.pk",
+        "10.2.52.115",
+      ],
     },
   },
   serverExternalPackages: ["@prisma/adapter-mariadb", "mariadb", "bcryptjs"],

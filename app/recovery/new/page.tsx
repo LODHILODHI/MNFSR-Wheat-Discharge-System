@@ -35,7 +35,11 @@ export default async function NewRecoveryPage(props: PageProps<"/recovery/new">)
       <PageHeader
         eyebrow="Recovery"
         title="Record recovery"
-        description="Enter the recovered wheat, the person it came from, and the recovery details. Enter good and damaged quantity in kg, MT, or bags. Good quantity adds stock. Damaged quantity stays separate."
+        description={
+          user.role === "SUPER_ADMIN"
+            ? "Enter the recovered wheat quantity. Warehouse, wheat type, and quantity stay required. Other recovery details can be left empty."
+            : "Enter the recovered wheat, the person it came from, and the recovery details. Enter good and damaged quantity in kg, MT, or bags. Good quantity adds stock. Damaged quantity stays separate."
+        }
         actions={
           <ButtonLink href={backHref} variant="secondary">
             {lockedWarehouseId && user.role === "SUPER_ADMIN"
@@ -60,6 +64,7 @@ export default async function NewRecoveryPage(props: PageProps<"/recovery/new">)
             name: passcoZoneName(warehouse),
             code: warehouse.code,
           }))}
+          requireAllFields={user.role !== "SUPER_ADMIN"}
         />
       )}
     </AppShell>
