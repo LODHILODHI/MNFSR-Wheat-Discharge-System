@@ -3,7 +3,7 @@ import { io } from "next/cache";
 import { AppShell } from "@/components/app-shell";
 import { EmptyState, PageHeader, StatusBadge } from "@/components/ui";
 import { requireProvinceUser } from "@/lib/dal";
-import { formatKarachiDateTime } from "@/lib/datetime";
+import { formatKarachiDate } from "@/lib/datetime";
 import { formatKg } from "@/lib/decimal";
 import { passcoZoneName } from "@/lib/passco-calc";
 import { listProvinceDispatches } from "@/lib/queries";
@@ -85,7 +85,7 @@ function ReceiptTable({
                       {dispatch.challanNumber}
                     </Link>
                     <span className="mt-1 block text-xs text-muted">
-                      {formatKarachiDateTime(dispatch.createdAt)}
+                      {formatKarachiDate(dispatch.dispatchDate)}
                     </span>
                   </td>
                   <td>

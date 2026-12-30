@@ -353,6 +353,43 @@ export function deltasForQuantityIn(
   ];
 }
 
+export async function reverseSourceStock(
+  tx: Tx,
+  input: {
+    warehouseId: string;
+    userId: string;
+    sourceType: LedgerSourceType;
+    sourceId: string;
+  },
+) {
+  const rows = await tx.stockLedger.findMany({
+    where: {
+      warehouseId: input.warehouseId,
+      sourceType: input.sourceType,
+      sourceId: input.sourceId,
+    },
+  });
+
+  const deltas = mergeStockDeltas(
+    rows.map((row) => ({
+      wheatType: row.wheatType,
+      bagWeightKg: toDecimal(row.bagWeightKg),
+      condition: row.condition,
+      bagsDelta: -row.bagsDelta,
+      kgDelta: toDecimal(row.kgDelta).neg(),
+    })),
+  );
+
+  if (deltas.length === 0) {
+    return;
+  }
+
+  await applyStockChanges(tx, {
+    ...input,
+    deltas,
+  });
+}
+
 export async function applyStockChanges(
   tx: Tx,
   input: {

@@ -3,7 +3,7 @@ import { io } from "next/cache";
 import { AppShell } from "@/components/app-shell";
 import { ButtonLink, EmptyState, PageHeader, StatusBadge } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
-import { formatKarachiDateTime } from "@/lib/datetime";
+import { formatKarachiDate } from "@/lib/datetime";
 import { formatStoredQuantity } from "@/lib/quantity-entry";
 import { passcoZoneName } from "@/lib/passco-calc";
 import { listDispatchesForUser } from "@/lib/queries";
@@ -57,7 +57,7 @@ export default async function StockOutListPage() {
                       {dispatch.challanNumber}
                     </Link>
                     <span className="mt-1 block text-xs text-muted">
-                      {formatKarachiDateTime(dispatch.createdAt)}
+                      {formatKarachiDate(dispatch.dispatchDate)}
                     </span>
                   </td>
                   <td>

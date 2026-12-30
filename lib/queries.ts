@@ -320,8 +320,11 @@ export async function listDispatchesForUser(user: SessionUser, warehouseId?: str
   const scopedId = resolveListWarehouseId(user, warehouseId);
 
   return prisma.dispatch.findMany({
-    where: scopedId ? { warehouseId: scopedId } : undefined,
-    orderBy: { createdAt: "desc" },
+    where: {
+      status: "ACTIVE",
+      ...(scopedId ? { warehouseId: scopedId } : {}),
+    },
+    orderBy: [{ dispatchDate: "desc" }, { createdAt: "desc" }],
     include: {
       warehouse: { select: { id: true, name: true, code: true } },
       createdBy: { select: { name: true } },
@@ -356,7 +359,7 @@ export async function getDispatchForUser(user: SessionUser, dispatchId: string) 
     },
   });
 
-  if (!dispatch) {
+  if (!dispatch || dispatch.status !== "ACTIVE") {
     return null;
   }
 
@@ -411,8 +414,11 @@ export async function listRecoveriesForUser(user: SessionUser, warehouseId?: str
   const scopedId = resolveListWarehouseId(user, warehouseId);
 
   const recoveries = await prisma.recovery.findMany({
-    where: scopedId ? { warehouseId: scopedId } : undefined,
-    orderBy: [{ createdAt: "desc" }],
+    where: {
+      status: "ACTIVE",
+      ...(scopedId ? { warehouseId: scopedId } : {}),
+    },
+    orderBy: [{ recoveryDate: "desc" }, { createdAt: "desc" }],
     include: {
       warehouse: { select: { id: true, name: true, code: true } },
       createdBy: { select: { name: true } },
@@ -450,7 +456,7 @@ export async function getRecoveryForUser(user: SessionUser, recoveryId: string) 
     },
   });
 
-  if (!recovery) {
+  if (!recovery || recovery.status !== "ACTIVE") {
     return null;
   }
 
@@ -662,7 +668,7 @@ export async function getDashboardStats(user: SessionUser) {
         getWarehouseStockOverview(user.warehouseId),
         prisma.dispatch.findMany({
           where: { warehouseId: user.warehouseId, status: "ACTIVE" },
-          orderBy: { createdAt: "desc" },
+          orderBy: [{ dispatchDate: "desc" }, { createdAt: "desc" }],
           take: 5,
           select: {
             id: true,
@@ -670,6 +676,7 @@ export async function getDashboardStats(user: SessionUser) {
             wheatType: true,
             releasedKg: true,
             destinationPlace: true,
+            dispatchDate: true,
             createdAt: true,
           },
         }),
@@ -687,7 +694,7 @@ export async function getDashboardStats(user: SessionUser) {
         }),
         prisma.recovery.findMany({
           where: { warehouseId: user.warehouseId, status: "ACTIVE" },
-          orderBy: { createdAt: "desc" },
+          orderBy: [{ recoveryDate: "desc" }, { createdAt: "desc" }],
           take: 5,
           select: {
             id: true,
@@ -696,6 +703,7 @@ export async function getDashboardStats(user: SessionUser) {
             goodKg: true,
             damagedKg: true,
             reviewedAt: true,
+            recoveryDate: true,
             createdAt: true,
           },
         }),
@@ -776,13 +784,14 @@ export async function getDashboardStats(user: SessionUser) {
     }),
     prisma.dispatch.findMany({
       where: { status: "ACTIVE" },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ dispatchDate: "desc" }, { createdAt: "desc" }],
       take: 5,
       select: {
         id: true,
         challanNumber: true,
         wheatType: true,
         releasedKg: true,
+        dispatchDate: true,
         createdAt: true,
         warehouse: { select: { code: true, name: true } },
       },
@@ -801,7 +810,7 @@ export async function getDashboardStats(user: SessionUser) {
     }),
     prisma.recovery.findMany({
       where: { status: "ACTIVE" },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ recoveryDate: "desc" }, { createdAt: "desc" }],
       take: 8,
       select: {
         id: true,
@@ -810,6 +819,7 @@ export async function getDashboardStats(user: SessionUser) {
         goodKg: true,
         damagedKg: true,
         reviewedAt: true,
+        recoveryDate: true,
         createdAt: true,
         warehouse: { select: { code: true, name: true } },
         createdBy: { select: { name: true } },
@@ -867,7 +877,7 @@ export async function listProvinceDispatches(user: SessionUser) {
       status: "ACTIVE",
       destinationProvince: user.province,
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ dispatchDate: "desc" }, { createdAt: "desc" }],
     include: {
       warehouse: { select: { id: true, name: true, code: true } },
       _count: { select: { vehicles: true } },
@@ -901,7 +911,7 @@ export async function getProvinceDispatch(user: SessionUser, dispatchId: string)
     },
   });
 
-  if (!dispatch || dispatch.destinationProvince !== user.province) {
+  if (!dispatch || dispatch.status !== "ACTIVE" || dispatch.destinationProvince !== user.province) {
     return null;
   }
 

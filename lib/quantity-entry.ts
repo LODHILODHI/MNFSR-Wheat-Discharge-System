@@ -37,6 +37,41 @@ export function emptyQuantityEntry(quantity = ""): QuantityEntryState {
   return { unit: "KG", quantity, bagWeightKg: "", bags: "" };
 }
 
+export function quantityEntryFromStored(input: {
+  unit: string;
+  kg: { toString(): string } | string | number;
+  bagWeightKg?: { toString(): string } | string | null;
+  bags?: number | null;
+}): QuantityEntryState {
+  const unit = isQuantityUnit(input.unit) ? input.unit : "KG";
+  const kg = Number(input.kg.toString());
+
+  if (unit === "BAGS") {
+    return {
+      unit,
+      quantity: "",
+      bagWeightKg: input.bagWeightKg ? input.bagWeightKg.toString() : "",
+      bags: input.bags ? String(input.bags) : "",
+    };
+  }
+
+  if (unit === "MT") {
+    return {
+      unit,
+      quantity: (kg / 1000).toFixed(3).replace(/\.?0+$/, ""),
+      bagWeightKg: "",
+      bags: "",
+    };
+  }
+
+  return {
+    unit: "KG",
+    quantity: Number.isFinite(kg) ? String(kg) : "",
+    bagWeightKg: "",
+    bags: "",
+  };
+}
+
 export function isQuantityUnit(value: string): value is QuantityUnit {
   return QUANTITY_UNITS.includes(value as QuantityUnit);
 }

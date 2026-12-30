@@ -301,6 +301,7 @@ model Dispatch {
   destinationAddress       String       @map("destination_address") @db.Text
   receiverName             String       @map("receiver_name")
   receiverPhone            String       @map("receiver_phone")
+  dispatchDate             DateTime     @map("dispatch_date") @db.Date
   vehicleRegistration      String       @map("vehicle_registration")
   vehicleType              String       @map("vehicle_type")
   transporter              String
@@ -327,6 +328,7 @@ model Dispatch {
   receipt   DispatchReceipt?
 
   @@index([warehouseId, createdAt])
+  @@index([warehouseId, dispatchDate])
   @@index([wheatType])
   @@index([vehicleRegistration])
   @@index([driverCnic])

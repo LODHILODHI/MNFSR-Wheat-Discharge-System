@@ -98,6 +98,7 @@ export function dispatchSchemaFor(requireAllFields = true) {
   return z.object({
     warehouseId: z.string().min(1, { error: "Select a warehouse." }),
     wheatType: wheatTypeSchema,
+    dispatchDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { error: "Enter a valid Stock Out date." }),
     destinationPlace: requireAllFields
       ? requiredText(2, 160, "Destination place is required.")
       : optionalFilledText(160),
@@ -132,7 +133,7 @@ export function dispatchSchemaFor(requireAllFields = true) {
       .min(1, { error: "Add at least one vehicle." })
       .max(10, { error: "A Stock Out can include at most 10 vehicles." }),
     confirmLocked: z.literal("yes", {
-      error: "Confirm that this Stock Out cannot be edited after submit.",
+      error: "Confirm that this Stock Out is correct.",
     }),
   });
 }

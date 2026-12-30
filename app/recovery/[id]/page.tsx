@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { io } from "next/cache";
 import { AppShell } from "@/components/app-shell";
+import { RecordDeleteForm } from "@/components/record-delete-form";
 import { RecoveryReviewForm } from "@/components/recovery-review-form";
 import { ButtonLink, Card, PageHeader, StatusBadge } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
@@ -31,11 +32,19 @@ export default async function RecoveryDetailPage(
       <PageHeader
         eyebrow={recovery.warehouse.code}
         title={recovery.recoveryNumber}
-        description={`${recovery.warehouse.name} · ${formatKarachiDateTime(recovery.createdAt)}`}
+        description={`${recovery.warehouse.name} · ${formatKarachiDate(recovery.recoveryDate)}`}
         actions={
-          <ButtonLink href="/recovery" variant="secondary">
-            Back to Recovery
-          </ButtonLink>
+          <>
+            <ButtonLink href="/recovery" variant="secondary">
+              Back to Recovery
+            </ButtonLink>
+            {user.role === "SUPER_ADMIN" ? (
+              <>
+                <ButtonLink href={`/recovery/${recovery.id}/edit`}>Edit</ButtonLink>
+                <RecordDeleteForm kind="recovery" recordId={recovery.id} />
+              </>
+            ) : null}
+          </>
         }
       />
 

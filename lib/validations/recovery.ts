@@ -85,7 +85,7 @@ export function recoverySchemaFor(requireAllFields = true) {
     damagedBagWeightKg: z.string().trim().optional(),
     damagedBags: z.string().trim().optional(),
     confirmLocked: z.literal("yes", {
-      error: "Confirm that this recovery cannot be edited after submit.",
+      error: "Confirm that this recovery is correct.",
     }),
   });
 }

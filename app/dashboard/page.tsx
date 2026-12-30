@@ -5,7 +5,7 @@ import { CreateWarehouseButton } from "@/components/create-warehouse-button";
 import { SetupCallout, StockSummaryCards } from "@/components/stock-panels";
 import { ButtonLink, Card, HeroBanner, StatCard, StatusBadge } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
-import { formatKarachiDate, formatKarachiDateTime } from "@/lib/datetime";
+import { formatKarachiDate } from "@/lib/datetime";
 import { formatKg, formatKgAsMt } from "@/lib/decimal";
 import { passcoZoneName } from "@/lib/passco-calc";
 import { getDashboardStats } from "@/lib/queries";
@@ -113,7 +113,7 @@ export default async function DashboardPage() {
                         <div className="text-right">
                           <p className="text-sm font-medium">{formatKg(dispatch.releasedKg)}</p>
                           <p className="text-xs text-muted">
-                            {formatKarachiDateTime(dispatch.createdAt)}
+                            {formatKarachiDate(dispatch.dispatchDate)}
                           </p>
                         </div>
                       </Link>
@@ -188,7 +188,7 @@ export default async function DashboardPage() {
                             {formatKg(recovery.goodKg.add(recovery.damagedKg))}
                           </p>
                           <p className="text-xs text-muted">
-                            {formatKarachiDateTime(recovery.createdAt)}
+                            {formatKarachiDate(recovery.recoveryDate)}
                           </p>
                         </div>
                       </Link>
@@ -395,7 +395,7 @@ export default async function DashboardPage() {
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-medium">{formatKg(dispatch.releasedKg)}</p>
-                    <p className="text-xs text-muted">{formatKarachiDateTime(dispatch.createdAt)}</p>
+                    <p className="text-xs text-muted">{formatKarachiDate(dispatch.dispatchDate)}</p>
                   </div>
                 </Link>
               ))}
@@ -483,7 +483,7 @@ export default async function DashboardPage() {
                       {recovery.reviewedAt ? "Reviewed" : "New"}
                     </StatusBadge>
                     <p className="mt-1 text-xs text-muted">
-                      {formatKarachiDateTime(recovery.createdAt)}
+                      {formatKarachiDate(recovery.recoveryDate)}
                     </p>
                   </div>
                 </Link>

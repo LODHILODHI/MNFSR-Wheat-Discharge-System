@@ -4,7 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { ProvinceReceiptForm } from "@/components/province-receipt-form";
 import { ButtonLink, Card, PageHeader, StatusBadge } from "@/components/ui";
 import { requireProvinceUser } from "@/lib/dal";
-import { formatKarachiDateTime } from "@/lib/datetime";
+import { formatKarachiDate, formatKarachiDateTime } from "@/lib/datetime";
 import { formatKg } from "@/lib/decimal";
 import { shownJoin, shownText } from "@/lib/display-text";
 import { passcoZoneName } from "@/lib/passco-calc";
@@ -36,7 +36,7 @@ export default async function ProvinceReceiptDetailPage(
       <PageHeader
         eyebrow={user.province ?? "Province"}
         title={dispatch.challanNumber}
-        description={`${dispatch.warehouse.code} · ${passcoZoneName(dispatch.warehouse)} · ${formatKarachiDateTime(dispatch.createdAt)}`}
+        description={`${dispatch.warehouse.code} · ${passcoZoneName(dispatch.warehouse)} · ${formatKarachiDate(dispatch.dispatchDate)}`}
         actions={
           <ButtonLink href="/province" variant="secondary">
             Back to receipts

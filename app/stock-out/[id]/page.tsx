@@ -1,9 +1,10 @@
 import { notFound } from "next/navigation";
 import { io } from "next/cache";
 import { AppShell } from "@/components/app-shell";
+import { RecordDeleteForm } from "@/components/record-delete-form";
 import { ButtonLink, Card, PageHeader, StatusBadge } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
-import { formatKarachiDateTime } from "@/lib/datetime";
+import { formatKarachiDate, formatKarachiDateTime } from "@/lib/datetime";
 import { shownDate, shownJoin, shownText } from "@/lib/display-text";
 import { formatKg } from "@/lib/decimal";
 import { formatStoredQuantity } from "@/lib/quantity-entry";
@@ -35,7 +36,7 @@ export default async function StockOutDetailPage(
       <PageHeader
         eyebrow={dispatch.warehouse.code}
         title={dispatch.challanNumber}
-        description={`${dispatch.warehouse.name} · ${formatKarachiDateTime(dispatch.createdAt)}`}
+        description={`${dispatch.warehouse.name} · ${formatKarachiDate(dispatch.dispatchDate)}`}
         actions={
           <>
             <ButtonLink href="/stock-out" variant="secondary">
@@ -44,6 +45,12 @@ export default async function StockOutDetailPage(
             <ButtonLink href={`/stock-out/${dispatch.id}/gate-pass`}>
               Gate pass
             </ButtonLink>
+            {user.role === "SUPER_ADMIN" ? (
+              <>
+                <ButtonLink href={`/stock-out/${dispatch.id}/edit`}>Edit</ButtonLink>
+                <RecordDeleteForm kind="dispatch" recordId={dispatch.id} />
+              </>
+            ) : null}
           </>
         }
       />
@@ -54,6 +61,7 @@ export default async function StockOutDetailPage(
           <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
         </div>
         <dl className="grid gap-4 md:grid-cols-2">
+          <Item label="Stock Out date" value={formatKarachiDate(dispatch.dispatchDate)} />
           <Item label="Wheat type" value={dispatch.wheatType === "LOCAL" ? "Local" : "Imported"} />
           <Item
             label="Released"

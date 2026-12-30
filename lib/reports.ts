@@ -753,9 +753,9 @@ async function buildStockOut(filters: ReportFilters): Promise<ReportSheet[]> {
       ...warehouseWhere(filters),
       ...(filters.wheatType ? { wheatType: filters.wheatType } : {}),
       ...(filters.status ? { status: filters.status } : {}),
-      ...(dateRange(filters) ? { createdAt: dateRange(filters) } : {}),
+      ...(dateOnlyRange(filters) ? { dispatchDate: dateOnlyRange(filters) } : {}),
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ dispatchDate: "desc" }, { createdAt: "desc" }],
     include: {
       warehouse: { select: { code: true, name: true } },
       createdBy: { select: { name: true } },
@@ -800,6 +800,7 @@ async function buildStockOut(filters: ReportFilters): Promise<ReportSheet[]> {
       const attachment = vehicleFiles.get(vehicle.id) ?? files.get(record.id);
       const receiptLine = record.receipt?.vehicles.find((line) => line.dispatchVehicleId === vehicle.id);
       return {
+        dispatchDate: formatKarachiDate(record.dispatchDate),
         createdAt: formatKarachiDateTime(record.createdAt),
         challan: record.challanNumber,
         warehouseCode: record.warehouse.code,
@@ -855,6 +856,7 @@ async function buildStockOut(filters: ReportFilters): Promise<ReportSheet[]> {
     sheet(
       "Stock Out",
       [
+        { key: "dispatchDate", label: "Stock Out date" },
         { key: "createdAt", label: "Created at" },
         { key: "challan", label: "Challan" },
         { key: "warehouseCode", label: "Code" },

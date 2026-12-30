@@ -9,6 +9,7 @@ import { receiptStatus } from "@/lib/receipt-status";
 type DispatchRow = {
   id: string;
   challanNumber: string;
+  dispatchDate: Date;
   createdAt: Date;
   wheatType: "LOCAL" | "IMPORTED";
   releasedKg: { toString(): string };
@@ -172,7 +173,7 @@ function WarehouseStockOutPanel({
                       {dispatch.challanNumber}
                     </Link>
                     <span className="mt-1 block text-xs text-muted">
-                      {formatKarachiDateTime(dispatch.createdAt)}
+                      {formatKarachiDate(dispatch.dispatchDate)}
                     </span>
                   </td>
                   <td>{dispatch.wheatType === "LOCAL" ? "Local" : "Imported"}</td>

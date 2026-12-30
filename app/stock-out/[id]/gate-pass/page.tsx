@@ -5,7 +5,7 @@ import { BrandMark } from "@/components/brand-mark";
 import { PrintButton } from "@/components/print-button";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
-import { formatKarachiDateTime } from "@/lib/datetime";
+import { formatKarachiDate } from "@/lib/datetime";
 import { shownJoin } from "@/lib/display-text";
 import { formatKg } from "@/lib/decimal";
 import { formatStoredQuantity } from "@/lib/quantity-entry";
@@ -54,7 +54,7 @@ export default async function GatePassPage(
         </div>
         <dl className="mt-6 grid gap-4 md:grid-cols-2">
           <Item label="Warehouse" value={`${dispatch.warehouse.name} (${dispatch.warehouse.code})`} />
-          <Item label="Date" value={formatKarachiDateTime(dispatch.createdAt)} />
+          <Item label="Date" value={formatKarachiDate(dispatch.dispatchDate)} />
           <Item label="Wheat type" value={dispatch.wheatType === "LOCAL" ? "Local" : "Imported"} />
           <Item
             label="Released"

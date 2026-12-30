@@ -29,3 +29,8 @@ export function todayInKarachi() {
 export function dateOnlyUtc(value: string) {
   return new Date(`${value}T00:00:00.000Z`);
 }
+
+export function dateInputValue(value: Date | string) {
+  const date = typeof value === "string" ? new Date(value) : value;
+  return date.toISOString().slice(0, 10);
+}

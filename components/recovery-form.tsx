@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useActionState } from "react";
-import { createRecoveryAction } from "@/app/actions/recovery";
+import { createRecoveryAction, updateRecoveryAction } from "@/app/actions/recovery";
 import { QuantityEntryFields } from "@/components/quantity-entry-fields";
 import { SectionTitle } from "@/components/ui";
 import { isCnic } from "@/lib/cnic";
@@ -56,38 +56,65 @@ function errorEntries(errors: FieldErrors | undefined) {
   );
 }
 
+export type RecoveryFormInitial = {
+  warehouseId: string;
+  wheatType: "LOCAL" | "IMPORTED";
+  recoveryDate: string;
+  place: string;
+  recoveredFromName: string;
+  recoveredFromFather: string;
+  recoveredFromCnic: string;
+  recoveredFromPhone: string;
+  recoveredFromAddress: string;
+  recoveringOfficerName: string;
+  firCaseNumber: string;
+  reason: string;
+  remarks: string;
+  good: QuantityEntryState;
+  damaged: QuantityEntryState;
+};
+
 export function RecoveryForm({
   warehouses,
   lockedWarehouseId,
   today,
   requireAllFields = true,
+  recoveryId,
+  initial,
 }: {
   warehouses: WarehouseOption[];
   lockedWarehouseId?: string;
   today: string;
   requireAllFields?: boolean;
+  recoveryId?: string;
+  initial?: RecoveryFormInitial;
 }) {
-  const [state, formAction] = useActionState(createRecoveryAction, undefined);
+  const [state, formAction] = useActionState(
+    recoveryId ? updateRecoveryAction : createRecoveryAction,
+    undefined,
+  );
   const [pending, startTransition] = useTransition();
   const [preview, setPreview] = useState(false);
-  const [warehouseId, setWarehouseId] = useState(lockedWarehouseId ?? "");
-  const [wheatType, setWheatType] = useState<"LOCAL" | "IMPORTED" | "">("");
-  const [recoveryDate, setRecoveryDate] = useState(today);
-  const [place, setPlace] = useState("");
-  const [recoveredFromName, setRecoveredFromName] = useState("");
-  const [recoveredFromFather, setRecoveredFromFather] = useState("");
-  const [recoveredFromCnic, setRecoveredFromCnic] = useState("");
-  const [recoveredFromPhone, setRecoveredFromPhone] = useState("");
-  const [recoveredFromAddress, setRecoveredFromAddress] = useState("");
-  const [recoveringOfficerName, setRecoveringOfficerName] = useState("");
-  const [firCaseNumber, setFirCaseNumber] = useState("");
-  const [reason, setReason] = useState("");
-  const [remarks, setRemarks] = useState("");
+  const [warehouseId, setWarehouseId] = useState(initial?.warehouseId ?? lockedWarehouseId ?? "");
+  const [wheatType, setWheatType] = useState<"LOCAL" | "IMPORTED" | "">(initial?.wheatType ?? "");
+  const [recoveryDate, setRecoveryDate] = useState(initial?.recoveryDate ?? today);
+  const [place, setPlace] = useState(initial?.place ?? "");
+  const [recoveredFromName, setRecoveredFromName] = useState(initial?.recoveredFromName ?? "");
+  const [recoveredFromFather, setRecoveredFromFather] = useState(initial?.recoveredFromFather ?? "");
+  const [recoveredFromCnic, setRecoveredFromCnic] = useState(initial?.recoveredFromCnic ?? "");
+  const [recoveredFromPhone, setRecoveredFromPhone] = useState(initial?.recoveredFromPhone ?? "");
+  const [recoveredFromAddress, setRecoveredFromAddress] = useState(initial?.recoveredFromAddress ?? "");
+  const [recoveringOfficerName, setRecoveringOfficerName] = useState(initial?.recoveringOfficerName ?? "");
+  const [firCaseNumber, setFirCaseNumber] = useState(initial?.firCaseNumber ?? "");
+  const [reason, setReason] = useState(initial?.reason ?? "");
+  const [remarks, setRemarks] = useState(initial?.remarks ?? "");
   const [cnicImage, setCnicImage] = useState<File | null>(null);
   const [attachments, setAttachments] = useState<File[]>([]);
   const [confirmLocked, setConfirmLocked] = useState(false);
-  const [goodEntry, setGoodEntry] = useState<QuantityEntryState>(emptyQuantityEntry("0"));
-  const [damagedEntry, setDamagedEntry] = useState<QuantityEntryState>(emptyQuantityEntry("0"));
+  const [goodEntry, setGoodEntry] = useState<QuantityEntryState>(initial?.good ?? emptyQuantityEntry("0"));
+  const [damagedEntry, setDamagedEntry] = useState<QuantityEntryState>(
+    initial?.damaged ?? emptyQuantityEntry("0"),
+  );
   const [clientErrors, setClientErrors] = useState<FieldErrors>({});
 
   const goodResolved = resolveQuantityEntry(goodEntry, { label: "Good quantity", allowZero: true });
@@ -117,6 +144,8 @@ export function RecoveryForm({
     if (!wheatType) next.wheatType = ["Select Local or Imported wheat."];
     if ((requireAllFields || recoveryDate) && !/^\d{4}-\d{2}-\d{2}$/.test(recoveryDate)) {
       next.recoveryDate = ["Enter a valid recovery date."];
+    } else if (recoveryDate && recoveryDate > today) {
+      next.recoveryDate = ["Recovery date cannot be in the future."];
     }
     if (requireAllFields && place.trim().length < 2) next.place = ["Place is required."];
     if (!goodResolved.ok) {
@@ -153,12 +182,13 @@ export function RecoveryForm({
   function submitRecovery() {
     if (!confirmLocked) {
       setClientErrors({
-        confirmLocked: ["Confirm that this recovery cannot be edited after submit."],
+        confirmLocked: ["Confirm that this recovery is correct."],
       });
       return;
     }
 
     const formData = new FormData();
+    if (recoveryId) formData.set("recoveryId", recoveryId);
     formData.set("warehouseId", warehouseId);
     formData.set("wheatType", wheatType);
     formData.set("recoveryDate", recoveryDate || today);
@@ -265,6 +295,7 @@ export function RecoveryForm({
               value={recoveryDate}
               onChange={setRecoveryDate}
               error={firstError(errors, "recoveryDate")}
+              max={today}
             />
             <Field
               id="place"
@@ -465,7 +496,7 @@ export function RecoveryForm({
           <SectionTitle
             step="Confirm"
             title="Check this recovery"
-            description="After submit, this record is locked. Good stock becomes available. Damaged stock stays separate."
+            description="Good stock becomes available. Damaged stock stays separate."
           />
           <dl className="grid gap-3 text-sm md:grid-cols-2">
             <PreviewItem label="Wheat type" value={wheatType || "—"} />
@@ -492,7 +523,7 @@ export function RecoveryForm({
               checked={confirmLocked}
               onChange={(event) => setConfirmLocked(event.target.checked)}
             />
-            <span>I confirm this recovery is correct and cannot be edited after submit.</span>
+            <span>I confirm this recovery is correct.</span>
           </label>
           <FieldError message={firstError(errors, "confirmLocked")} />
         </section>
@@ -512,7 +543,7 @@ export function RecoveryForm({
               disabled={pending}
               className="btn btn-primary w-full disabled:cursor-not-allowed disabled:opacity-70"
             >
-              {pending ? "Saving recovery..." : "Submit recovery"}
+              {pending ? "Saving recovery..." : recoveryId ? "Save recovery" : "Submit recovery"}
             </button>
           </div>
         </div>
@@ -529,6 +560,7 @@ function Field({
   value,
   onChange,
   error,
+  max,
 }: {
   id: string;
   label: string;
@@ -537,6 +569,7 @@ function Field({
   value: string;
   onChange: (value: string) => void;
   error?: string;
+  max?: string;
 }) {
   return (
     <div>
@@ -548,6 +581,7 @@ function Field({
         name={id}
         type={type}
         placeholder={placeholder}
+        max={max}
         className="field"
         value={value}
         aria-invalid={Boolean(error)}

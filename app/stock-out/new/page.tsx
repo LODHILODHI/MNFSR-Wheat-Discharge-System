@@ -3,6 +3,7 @@ import { AppShell } from "@/components/app-shell";
 import { StockOutForm } from "@/components/stock-out-form";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
+import { todayInKarachi } from "@/lib/datetime";
 import { decimalString } from "@/lib/decimal";
 import { passcoZoneName } from "@/lib/passco-calc";
 import { listGoodStockForDispatch, listSetupReadyWarehouses } from "@/lib/queries";
@@ -86,6 +87,7 @@ export default async function NewStockOutPage(props: PageProps<"/stock-out/new">
             quantityKg: decimalString(balance.quantityKg),
           }))}
           requireAllFields={user.role !== "SUPER_ADMIN"}
+          today={todayInKarachi()}
         />
       )}
     </AppShell>

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useActionState } from "react";
-import { createDispatchAction } from "@/app/actions/dispatch";
+import { createDispatchAction, updateDispatchAction } from "@/app/actions/dispatch";
 import { QuantityEntryFields } from "@/components/quantity-entry-fields";
 import { SectionTitle } from "@/components/ui";
 import { isCnic } from "@/lib/cnic";
@@ -64,7 +64,33 @@ const FIELD_LABELS: Record<string, string> = {
   releasedBagWeightKg: "Released bag weight",
   releasedBags: "Released bags",
   vehicles: "Vehicles",
+  dispatchDate: "Stock Out date",
   confirmLocked: "Confirmation",
+};
+
+export type StockOutFormInitial = {
+  warehouseId: string;
+  wheatType: "LOCAL" | "IMPORTED";
+  dispatchDate: string;
+  released: QuantityEntryState;
+  destinationPlace: string;
+  destinationProvince: string;
+  destinationDistrict: string;
+  destinationAddress: string;
+  receiverName: string;
+  receiverPhone: string;
+  vehicles: Array<{
+    quantity: QuantityEntryState;
+    vehicleRegistration: string;
+    vehicleType: string;
+    transporter: string;
+    driverName: string;
+    driverCnic: string;
+    driverPhone: string;
+    licenceNumber: string;
+    licenceExpiry: string;
+    plateVisible: boolean;
+  }>;
 };
 
 function emptyVehicle(id: string): VehicleDraft {
@@ -113,26 +139,59 @@ export function StockOutForm({
   balances,
   lockedWarehouseId,
   requireAllFields = true,
+  today,
+  dispatchId,
+  initial,
+  photosOptional = false,
 }: {
   warehouses: WarehouseOption[];
   balances: BalanceOption[];
   lockedWarehouseId?: string;
   requireAllFields?: boolean;
+  today: string;
+  dispatchId?: string;
+  initial?: StockOutFormInitial;
+  photosOptional?: boolean;
 }) {
-  const [state, formAction] = useActionState(createDispatchAction, undefined);
+  const [state, formAction] = useActionState(
+    dispatchId ? updateDispatchAction : createDispatchAction,
+    undefined,
+  );
   const [pending, startTransition] = useTransition();
   const [preview, setPreview] = useState(false);
-  const [warehouseId, setWarehouseId] = useState(lockedWarehouseId ?? "");
-  const [wheatType, setWheatType] = useState<"LOCAL" | "IMPORTED" | "">("");
-  const [releasedEntry, setReleasedEntry] = useState<QuantityEntryState>(emptyQuantityEntry());
-  const [destinationPlace, setDestinationPlace] = useState("");
-  const [destinationProvince, setDestinationProvince] = useState("");
-  const [destinationDistrict, setDestinationDistrict] = useState("");
-  const [destinationAddress, setDestinationAddress] = useState("");
-  const [receiverName, setReceiverName] = useState("");
-  const [receiverPhone, setReceiverPhone] = useState("");
-  const [vehicles, setVehicles] = useState<VehicleDraft[]>(() => [emptyVehicle("vehicle-1")]);
-  const [expandedVehicleId, setExpandedVehicleId] = useState<string | null>("vehicle-1");
+  const [warehouseId, setWarehouseId] = useState(initial?.warehouseId ?? lockedWarehouseId ?? "");
+  const [wheatType, setWheatType] = useState<"LOCAL" | "IMPORTED" | "">(initial?.wheatType ?? "");
+  const [dispatchDate, setDispatchDate] = useState(initial?.dispatchDate ?? today);
+  const [releasedEntry, setReleasedEntry] = useState<QuantityEntryState>(
+    initial?.released ?? emptyQuantityEntry(),
+  );
+  const [destinationPlace, setDestinationPlace] = useState(initial?.destinationPlace ?? "");
+  const [destinationProvince, setDestinationProvince] = useState(initial?.destinationProvince ?? "");
+  const [destinationDistrict, setDestinationDistrict] = useState(initial?.destinationDistrict ?? "");
+  const [destinationAddress, setDestinationAddress] = useState(initial?.destinationAddress ?? "");
+  const [receiverName, setReceiverName] = useState(initial?.receiverName ?? "");
+  const [receiverPhone, setReceiverPhone] = useState(initial?.receiverPhone ?? "");
+  const [vehicles, setVehicles] = useState<VehicleDraft[]>(() =>
+    initial?.vehicles.length
+      ? initial.vehicles.map((vehicle, index) => ({
+          id: `vehicle-${index + 1}`,
+          quantity: vehicle.quantity,
+          vehicleRegistration: vehicle.vehicleRegistration,
+          vehicleType: vehicle.vehicleType,
+          transporter: vehicle.transporter,
+          driverName: vehicle.driverName,
+          driverCnic: vehicle.driverCnic,
+          driverPhone: vehicle.driverPhone,
+          licenceNumber: vehicle.licenceNumber,
+          licenceExpiry: vehicle.licenceExpiry,
+          plateVisible: vehicle.plateVisible,
+          photos: {},
+        }))
+      : [emptyVehicle("vehicle-1")],
+  );
+  const [expandedVehicleId, setExpandedVehicleId] = useState<string | null>(
+    initial?.vehicles.length ? "vehicle-1" : "vehicle-1",
+  );
   const [confirmLocked, setConfirmLocked] = useState(false);
   const [clientErrors, setClientErrors] = useState<FieldErrors>({});
 
@@ -221,6 +280,11 @@ export function StockOutForm({
     );
     if (!warehouseId) next.warehouseId = ["Select a warehouse."];
     if (!wheatType) next.wheatType = ["Select Local or Imported wheat."];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dispatchDate)) {
+      next.dispatchDate = ["Enter a valid Stock Out date."];
+    } else if (dispatchDate > today) {
+      next.dispatchDate = ["Stock Out date cannot be in the future."];
+    }
     if (!releasedResolved.ok) {
       next.releasedQuantity = [releasedResolved.message];
     }
@@ -280,13 +344,13 @@ export function StockOutForm({
         vehicleMessages.push(`${label} licence expiry is required.`);
       } else if (vehicle.licenceExpiry && !/^\d{4}-\d{2}-\d{2}$/.test(vehicle.licenceExpiry)) {
         vehicleMessages.push(`${label} licence expiry is invalid.`);
-      } else if (vehicle.licenceExpiry && vehicle.licenceExpiry < todayInKarachi()) {
+      } else if (!dispatchId && vehicle.licenceExpiry && vehicle.licenceExpiry < todayInKarachi()) {
         vehicleMessages.push(`${label} licence has expired.`);
       }
       for (const photo of PHOTO_FIELDS) {
         const file = vehicle.photos[photo.name];
         if (!file || file.size === 0) {
-          if (requireAllFields) {
+          if (requireAllFields && !photosOptional) {
             vehicleMessages.push(`${label} ${photo.label} is required.`);
           }
         } else if (file.size > 5 * 1024 * 1024) {
@@ -319,8 +383,9 @@ export function StockOutForm({
           ((requireAllFields || vehicle.driverPhone.trim()) && !isPakistanMobile(vehicle.driverPhone)) ||
           (requireAllFields && vehicle.licenceNumber.trim().length < 3) ||
           (requireAllFields && !/^\d{4}-\d{2}-\d{2}$/.test(vehicle.licenceExpiry)) ||
-          Boolean(vehicle.licenceExpiry && vehicle.licenceExpiry < todayInKarachi()) ||
+          Boolean(!dispatchId && vehicle.licenceExpiry && vehicle.licenceExpiry < todayInKarachi()) ||
           (requireAllFields &&
+            !photosOptional &&
             PHOTO_FIELDS.some((photo) => !vehicle.photos[photo.name] || vehicle.photos[photo.name]?.size === 0)) ||
           (requireAllFields && !vehicle.plateVisible)
         );
@@ -335,15 +400,17 @@ export function StockOutForm({
   function submitStockOut() {
     if (!confirmLocked) {
       setClientErrors({
-        confirmLocked: ["Confirm that this Stock Out cannot be edited after submit."],
+        confirmLocked: ["Confirm that this Stock Out is correct."],
       });
       return;
     }
 
     const formData = new FormData();
     const submitVehicles = vehiclesForStockOut();
+    if (dispatchId) formData.set("dispatchId", dispatchId);
     formData.set("warehouseId", warehouseId);
     formData.set("wheatType", wheatType);
+    formData.set("dispatchDate", dispatchDate);
     formData.set("releasedUnit", releasedEntry.unit);
     formData.set("releasedQuantity", releasedEntry.quantity);
     formData.set("releasedBagWeightKg", releasedEntry.bagWeightKg);
@@ -449,6 +516,15 @@ export function StockOutForm({
               </select>
               <FieldError message={firstError(errors, "wheatType")} />
             </div>
+            <Field
+              id="dispatchDate"
+              label="Stock Out date"
+              type="date"
+              value={dispatchDate}
+              onChange={setDispatchDate}
+              error={firstError(errors, "dispatchDate")}
+              max={today}
+            />
             <div className="md:col-span-2">
               <QuantityEntryFields
                 idPrefix="released"
@@ -727,9 +803,10 @@ export function StockOutForm({
           <SectionTitle
             step="Confirm"
             title="Check this Stock Out"
-            description="After submit, this record is locked and stock is deducted."
+            description="Stock is deducted when this Stock Out is saved."
           />
           <dl className="grid gap-3 text-sm md:grid-cols-2">
+            <PreviewItem label="Stock Out date" value={dispatchDate || "—"} />
             <PreviewItem label="Wheat type" value={wheatType || "—"} />
             <PreviewItem
               label="Released"
@@ -771,7 +848,7 @@ export function StockOutForm({
               checked={confirmLocked}
               onChange={(event) => setConfirmLocked(event.target.checked)}
             />
-            <span>I confirm this Stock Out is correct and cannot be edited after submit.</span>
+            <span>I confirm this Stock Out is correct.</span>
           </label>
           <FieldError message={firstError(errors, "confirmLocked")} />
         </section>
@@ -791,7 +868,7 @@ export function StockOutForm({
               disabled={pending}
               className="btn btn-primary w-full disabled:cursor-not-allowed disabled:opacity-70"
             >
-              {pending ? "Saving Stock Out..." : "Submit Stock Out"}
+              {pending ? "Saving Stock Out..." : dispatchId ? "Save Stock Out" : "Submit Stock Out"}
             </button>
           </div>
         </div>
@@ -808,6 +885,7 @@ function Field({
   value,
   onChange,
   error,
+  max,
 }: {
   id: string;
   label: string;
@@ -816,6 +894,7 @@ function Field({
   value: string;
   onChange: (value: string) => void;
   error?: string;
+  max?: string;
 }) {
   return (
     <div>
@@ -829,6 +908,7 @@ function Field({
         placeholder={placeholder}
         className="field"
         value={value}
+        max={max}
         aria-invalid={Boolean(error)}
         onChange={(event) => onChange(event.target.value)}
       />
