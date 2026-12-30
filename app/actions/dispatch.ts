@@ -6,17 +6,18 @@ import { assertWarehouseAccess, requireAppUser } from "@/lib/dal";
 import { dateOnlyUtc, todayInKarachi } from "@/lib/datetime";
 import { toDecimal } from "@/lib/decimal";
 import { getUploadFile, validateImageUpload } from "@/lib/image-uploads";
+import { resolveQuantityEntry } from "@/lib/quantity-entry";
 import {
   applyStockChanges,
-  dispatchLinesToDeltas,
+  deltasForQuantityOut,
   lockWarehouse,
+  quantityToStoredLine,
   runStockTransaction,
-  sumDeltaBags,
-  sumDeltaKg,
 } from "@/lib/stock";
+import { saveErrorMessage } from "@/lib/save-error";
 import { saveUploads } from "@/lib/uploads";
 import { dispatchSchema } from "@/lib/validations/dispatch";
-import { parseJsonField, type StockFormState } from "@/lib/validations/stock";
+import { type StockFormState } from "@/lib/validations/stock";
 
 const REQUIRED_IMAGES = [
   { field: "cnicImage", kind: "CNIC" as const, label: "Driver CNIC image" },
@@ -43,16 +44,13 @@ export async function createDispatchAction(
   formData: FormData,
 ): Promise<StockFormState> {
   const user = await requireAppUser();
-  const lines = parseJsonField(formData.get("lines"));
-
-  if (lines === null) {
-    return { message: "Bag lines could not be read." };
-  }
-
   const parsed = dispatchSchema.safeParse({
     warehouseId: formData.get("warehouseId"),
     wheatType: formData.get("wheatType"),
-    requestedKg: formData.get("requestedKg"),
+    requestedUnit: formData.get("requestedUnit"),
+    requestedQuantity: formData.get("requestedQuantity") || undefined,
+    requestedBagWeightKg: formData.get("requestedBagWeightKg") || undefined,
+    requestedBags: formData.get("requestedBags") || undefined,
     requestReference: formData.get("requestReference") || undefined,
     requestDate: formData.get("requestDate") || undefined,
     overReleaseRemark: formData.get("overReleaseRemark") || undefined,
@@ -71,12 +69,49 @@ export async function createDispatchAction(
     licenceNumber: formData.get("licenceNumber"),
     licenceExpiry: formData.get("licenceExpiry"),
     plateVisibleConfirmed: formData.get("plateVisibleConfirmed"),
-    lines,
+    releasedUnit: formData.get("releasedUnit"),
+    releasedQuantity: formData.get("releasedQuantity") || undefined,
+    releasedBagWeightKg: formData.get("releasedBagWeightKg") || undefined,
+    releasedBags: formData.get("releasedBags") || undefined,
     confirmLocked: formData.get("confirmLocked"),
   });
 
   if (!parsed.success) {
     return { errors: parsed.error.flatten().fieldErrors };
+  }
+
+  const requested = resolveQuantityEntry(
+    {
+      unit: parsed.data.requestedUnit,
+      quantity: parsed.data.requestedQuantity ?? "",
+      bagWeightKg: parsed.data.requestedBagWeightKg ?? "",
+      bags: parsed.data.requestedBags ?? "",
+    },
+    { label: "Requested quantity" },
+  );
+  if (!requested.ok) {
+    return { errors: { [`requested${requested.field === "unit" ? "Unit" : requested.field === "quantity" ? "Quantity" : requested.field === "bagWeightKg" ? "BagWeightKg" : "Bags"}`]: [requested.message] } };
+  }
+
+  const released = resolveQuantityEntry(
+    {
+      unit: parsed.data.releasedUnit,
+      quantity: parsed.data.releasedQuantity ?? "",
+      bagWeightKg: parsed.data.releasedBagWeightKg ?? "",
+      bags: parsed.data.releasedBags ?? "",
+    },
+    { label: "Released quantity" },
+  );
+  if (!released.ok) {
+    return { errors: { [`released${released.field === "unit" ? "Unit" : released.field === "quantity" ? "Quantity" : released.field === "bagWeightKg" ? "BagWeightKg" : "Bags"}`]: [released.message] } };
+  }
+
+  if (released.kg > requested.kg && !parsed.data.overReleaseRemark) {
+    return {
+      errors: {
+        overReleaseRemark: ["Add a remark when released quantity is more than requested."],
+      },
+    };
   }
 
   if (parsed.data.licenceExpiry < todayInKarachi()) {
@@ -99,11 +134,16 @@ export async function createDispatchAction(
     images.push({ file, kind: item.kind });
   }
 
-  const deltas = dispatchLinesToDeltas(parsed.data.wheatType, parsed.data.lines);
-  const releasedKg = sumDeltaKg(deltas).abs();
-  const totalBags = Math.abs(sumDeltaBags(deltas));
-  const requestedKg = toDecimal(parsed.data.requestedKg);
+  const releasedKg = toDecimal(released.kg);
+  const requestedKg = toDecimal(requested.kg);
   const differenceKg = releasedKg.sub(requestedKg).toDecimalPlaces(3);
+  const storedLine = quantityToStoredLine({
+    kg: releasedKg,
+    unit: released.unit,
+    bagWeightKg: released.bagWeightKg,
+    bags: released.bags,
+  });
+  const totalBags = storedLine.numberOfBags;
 
   let dispatchId = "";
 
@@ -131,24 +171,11 @@ export async function createDispatchAction(
         throw new Error("Complete warehouse setup before recording Stock Out.");
       }
 
-      for (const line of parsed.data.lines) {
-        const balance = await tx.stockBalance.findUnique({
-          where: {
-            warehouseId_wheatType_bagWeightKg_condition: {
-              warehouseId: warehouse.id,
-              wheatType: parsed.data.wheatType,
-              bagWeightKg: line.bagWeightKg,
-              condition: "GOOD",
-            },
-          },
-        });
-
-        if (!balance || balance.bags < line.numberOfBags) {
-          throw new Error(
-            `Not enough GOOD stock for ${line.bagWeightKg} kg bags.`,
-          );
-        }
-      }
+      const deltas = await deltasForQuantityOut(tx, {
+        warehouseId: warehouse.id,
+        wheatType: parsed.data.wheatType,
+        quantityKg: releasedKg,
+      });
 
       const stamp = karachiStamp();
       const todayCount = await tx.dispatch.count({
@@ -167,6 +194,12 @@ export async function createDispatchAction(
           requestedKg,
           releasedKg,
           differenceKg,
+          requestedUnit: requested.unit,
+          releasedUnit: released.unit,
+          requestedBagWeightKg: requested.bagWeightKg,
+          requestedBags: requested.bags,
+          releasedBagWeightKg: released.bagWeightKg,
+          releasedBags: released.bags,
           requestReference: parsed.data.requestReference,
           requestDate: parsed.data.requestDate
             ? dateOnlyUtc(parsed.data.requestDate)
@@ -190,11 +223,13 @@ export async function createDispatchAction(
           totalBags,
           createdById: user.id,
           lines: {
-            create: parsed.data.lines.map((line) => ({
-              bagWeightKg: line.bagWeightKg,
-              numberOfBags: line.numberOfBags,
-              totalKg: toDecimal(line.bagWeightKg).mul(line.numberOfBags).toDecimalPlaces(3),
-            })),
+            create: [
+              {
+                bagWeightKg: storedLine.bagWeightKg,
+                numberOfBags: storedLine.numberOfBags,
+                totalKg: storedLine.totalKg,
+              },
+            ],
           },
         },
       });
@@ -233,7 +268,8 @@ export async function createDispatchAction(
             requestedKg: requestedKg.toFixed(3),
             releasedKg: releasedKg.toFixed(3),
             differenceKg: differenceKg.toFixed(3),
-            lines: parsed.data.lines,
+            requestedUnit: requested.unit,
+            releasedUnit: released.unit,
           },
         },
       });
@@ -242,8 +278,7 @@ export async function createDispatchAction(
     });
   } catch (error) {
     return {
-      message:
-        error instanceof Error ? error.message : "Stock Out could not be saved.",
+      message: saveErrorMessage(error, "Stock Out could not be saved."),
     };
   }
 

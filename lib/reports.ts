@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { scopedWarehouseId, type SessionUser } from "@/lib/dal";
 import { formatKarachiDate, formatKarachiDateTime } from "@/lib/datetime";
 import { decimalString, kgToMt, toDecimal } from "@/lib/decimal";
+import { passcoZoneName } from "@/lib/passco-calc";
 import { buildPasscoCalculationCheck } from "@/lib/passco-check";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -32,22 +33,12 @@ export const REPORT_OPTIONS: Array<{
   {
     type: "current-stock",
     label: "Current stock",
-    description: "Live local, imported, damaged, and bag-wise balances.",
-  },
-  {
-    type: "passco",
-    label: "PASSCO report",
-    description: "Dated PASSCO zone position with formula checks.",
-  },
-  {
-    type: "match",
-    label: "Current vs PASSCO",
-    description: "Match live current stock with the PASSCO closing.",
+    description: "Local, imported, and closing stock in metric tons.",
   },
   {
     type: "ledger",
     label: "Stock movement",
-    description: "Opening, stock in, dispatch, recovery, edit, and void.",
+    description: "Stock Out, recovery, edit, and void.",
   },
   {
     type: "stock-in",
@@ -72,7 +63,7 @@ export const REPORT_OPTIONS: Array<{
   {
     type: "warehouses",
     label: "Warehouses",
-    description: "Warehouse master, capacity, in-charge, and admin.",
+    description: "Warehouse code, province, district, and admin.",
   },
   {
     type: "users",
@@ -305,8 +296,15 @@ function stockTotals(
 
 async function buildCurrentStock(filters: ReportFilters): Promise<ReportSheet[]> {
   const warehouses = await loadWarehouses(filters);
+  const canonical = await prisma.passcoStockReport.findFirst({
+    orderBy: { stockDate: "asc" },
+    include: { zones: true },
+  });
+  const zones = new Map(
+    (canonical?.zones ?? []).map((zone) => [zone.warehouseId, zone]),
+  );
   const summaryRows: Array<Record<string, string>> = [];
-  const balanceRows: Array<Record<string, string>> = [];
+  const positionRows: Array<Record<string, string>> = [];
 
   for (const warehouse of warehouses) {
     const balances = warehouse.stockBalances.filter((balance) => {
@@ -315,36 +313,45 @@ async function buildCurrentStock(filters: ReportFilters): Promise<ReportSheet[]>
       return true;
     });
     const totals = stockTotals(balances);
-    const capacityKg = warehouse.capacityMt ? toDecimal(warehouse.capacityMt).mul(1000) : null;
+    const zone = zones.get(warehouse.id);
+    const localMt = mt(totals.localKg);
+    const importedMt = mt(totals.importedKg);
+    const closingMt = mt(totals.localKg.add(totals.importedKg));
 
     summaryRows.push({
       warehouseCode: warehouse.code,
-      warehouseName: warehouse.name,
+      warehouseName: zone?.zone ?? warehouse.district,
       province: warehouse.province,
       district: warehouse.district,
-      localKg: kg(totals.localKg),
-      localMt: mt(totals.localKg),
-      importedKg: kg(totals.importedKg),
-      importedMt: mt(totals.importedKg),
-      damagedKg: kg(totals.damagedKg),
-      damagedMt: mt(totals.damagedKg),
-      totalKg: kg(totals.totalKg),
-      totalMt: mt(totals.totalKg),
-      capacityMt: warehouse.capacityMt ? decimalString(warehouse.capacityMt) : "",
-      remainingMt: capacityKg ? mt(capacityKg.sub(totals.totalKg)) : "",
+      localMt,
+      importedMt,
+      closingMt,
+      damagedMt: totals.damagedKg.gt(0) ? mt(totals.damagedKg) : "",
     });
 
-    for (const balance of balances) {
-      balanceRows.push({
+    if (!zone) {
+      continue;
+    }
+
+    const heads: Array<[string, string, string, string]> = [
+      ["Opening", decimalString(zone.openingLocal), decimalString(zone.openingImported), decimalString(zone.openingTotal)],
+      ["Shortage / theft", decimalString(zone.shortageTheftLocal), decimalString(zone.shortageTheftImported), decimalString(zone.shortageTheftTotal)],
+      ["Damaged PCSIR unfit", decimalString(zone.damagedPcsirUnfitLocal), decimalString(zone.damagedPcsirUnfitImported), decimalString(zone.damagedPcsirUnfitTotal)],
+      ["Damaged flood", decimalString(zone.damagedFloodLocal), decimalString(zone.damagedFloodImported), decimalString(zone.damagedFloodTotal)],
+      ["Deteriorated", decimalString(zone.deterioratedLocal), decimalString(zone.deterioratedImported), decimalString(zone.deterioratedTotal)],
+      ["Total losses", decimalString(zone.totalLossesLocal), decimalString(zone.totalLossesImported), decimalString(zone.totalLossesTotal)],
+      ["Dispatch", decimalString(zone.dispatchLocal), decimalString(zone.dispatchImported), decimalString(zone.dispatchTotal)],
+      ["Closing", localMt, importedMt, closingMt],
+    ];
+
+    for (const [head, local, imported, total] of heads) {
+      positionRows.push({
         warehouseCode: warehouse.code,
-        warehouseName: warehouse.name,
-        wheatType: wheatLabel(balance.wheatType),
-        condition: conditionLabel(balance.condition),
-        bagWeightKg: kg(balance.bagWeightKg),
-        bags: String(balance.bags),
-        quantityKg: kg(balance.quantityKg),
-        quantityMt: mt(balance.quantityKg),
-        updatedAt: formatKarachiDateTime(balance.updatedAt),
+        warehouseName: zone.zone,
+        head,
+        local,
+        imported,
+        total,
       });
     }
   }
@@ -357,33 +364,24 @@ async function buildCurrentStock(filters: ReportFilters): Promise<ReportSheet[]>
         { key: "warehouseName", label: "Warehouse" },
         { key: "province", label: "Province" },
         { key: "district", label: "District" },
-        { key: "localKg", label: "Local kg" },
         { key: "localMt", label: "Local MT" },
-        { key: "importedKg", label: "Imported kg" },
         { key: "importedMt", label: "Imported MT" },
-        { key: "damagedKg", label: "Damaged kg" },
+        { key: "closingMt", label: "Closing MT" },
         { key: "damagedMt", label: "Damaged MT" },
-        { key: "totalKg", label: "Total kg" },
-        { key: "totalMt", label: "Total MT" },
-        { key: "capacityMt", label: "Capacity MT" },
-        { key: "remainingMt", label: "Remaining MT" },
       ],
       summaryRows,
     ),
     sheet(
-      "Stock balances",
+      "Warehouse stock",
       [
         { key: "warehouseCode", label: "Code" },
         { key: "warehouseName", label: "Warehouse" },
-        { key: "wheatType", label: "Type" },
-        { key: "condition", label: "Condition" },
-        { key: "bagWeightKg", label: "Bag weight kg" },
-        { key: "bags", label: "Bags" },
-        { key: "quantityKg", label: "Quantity kg" },
-        { key: "quantityMt", label: "Quantity MT" },
-        { key: "updatedAt", label: "Updated" },
+        { key: "head", label: "Head" },
+        { key: "local", label: "Local MT" },
+        { key: "imported", label: "Imported MT" },
+        { key: "total", label: "Total MT" },
       ],
-      balanceRows,
+      positionRows,
     ),
   ];
 }
@@ -621,6 +619,7 @@ async function buildLedger(filters: ReportFilters): Promise<ReportSheet[]> {
   const entries = await prisma.stockLedger.findMany({
     where: {
       ...warehouseWhere(filters),
+      sourceType: { not: "OPENING_STOCK" },
       ...(filters.wheatType ? { wheatType: filters.wheatType } : {}),
       ...(filters.condition ? { condition: filters.condition } : {}),
       ...(dateRange(filters) ? { createdAt: dateRange(filters) } : {}),
@@ -643,9 +642,6 @@ async function buildLedger(filters: ReportFilters): Promise<ReportSheet[]> {
         { key: "sourceId", label: "Source ID" },
         { key: "wheatType", label: "Type" },
         { key: "condition", label: "Condition" },
-        { key: "bagWeightKg", label: "Bag weight kg" },
-        { key: "bagsDelta", label: "Bags change" },
-        { key: "kgDelta", label: "Kg change" },
         { key: "mtDelta", label: "MT change" },
         { key: "user", label: "User" },
       ],
@@ -657,9 +653,6 @@ async function buildLedger(filters: ReportFilters): Promise<ReportSheet[]> {
         sourceId: entry.sourceId,
         wheatType: wheatLabel(entry.wheatType),
         condition: conditionLabel(entry.condition),
-        bagWeightKg: kg(entry.bagWeightKg),
-        bagsDelta: String(entry.bagsDelta),
-        kgDelta: kg(entry.kgDelta),
         mtDelta: mt(entry.kgDelta),
         user: entry.user.name,
       })),
@@ -1058,10 +1051,6 @@ async function buildWarehouses(filters: ReportFilters): Promise<ReportSheet[]> {
         { key: "name", label: "Warehouse" },
         { key: "province", label: "Province" },
         { key: "district", label: "District" },
-        { key: "address", label: "Address" },
-        { key: "capacityMt", label: "Capacity MT" },
-        { key: "inChargeName", label: "In-charge" },
-        { key: "inChargePhone", label: "In-charge phone" },
         { key: "setup", label: "Setup" },
         { key: "setupAt", label: "Setup at" },
         { key: "active", label: "Active" },
@@ -1071,13 +1060,9 @@ async function buildWarehouses(filters: ReportFilters): Promise<ReportSheet[]> {
       ],
       warehouses.map((warehouse) => ({
         code: warehouse.code,
-        name: warehouse.name,
+        name: passcoZoneName(warehouse),
         province: warehouse.province,
         district: warehouse.district,
-        address: warehouse.address,
-        capacityMt: warehouse.capacityMt ? decimalString(warehouse.capacityMt) : "",
-        inChargeName: warehouse.inChargeName ?? "",
-        inChargePhone: warehouse.inChargePhone ?? "",
         setup: warehouse.setupCompletedAt ? "Done" : "Pending",
         setupAt: warehouse.setupCompletedAt ? formatKarachiDateTime(warehouse.setupCompletedAt) : "",
         active: warehouse.isActive ? "Yes" : "No",
@@ -1217,7 +1202,7 @@ export async function buildReport(user: SessionUser, filters: ReportFilters): Pr
   const warehouse = filters.warehouseId
     ? await prisma.warehouse.findUnique({
         where: { id: filters.warehouseId },
-        select: { code: true, name: true },
+        select: { code: true, name: true, district: true },
       })
     : null;
 
@@ -1226,7 +1211,7 @@ export async function buildReport(user: SessionUser, filters: ReportFilters): Pr
     title: option.label,
     description: option.description,
     scopeLabel: warehouse
-      ? `${warehouse.code} · ${warehouse.name}`
+      ? `${warehouse.code} · ${passcoZoneName(warehouse)}`
       : user.role === "SUPER_ADMIN"
         ? "All warehouses"
         : "Assigned warehouse",

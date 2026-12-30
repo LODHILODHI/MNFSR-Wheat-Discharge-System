@@ -4,7 +4,8 @@ import { AppShell } from "@/components/app-shell";
 import { ButtonLink, EmptyState, PageHeader, StatusBadge } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
 import { formatKarachiDate, formatKarachiDateTime } from "@/lib/datetime";
-import { formatKg } from "@/lib/decimal";
+import { formatStoredQuantity } from "@/lib/quantity-entry";
+import { passcoZoneName } from "@/lib/passco-calc";
 import { countNewRecoveries, listRecoveriesForUser } from "@/lib/queries";
 
 export const instant = false;
@@ -70,13 +71,25 @@ export default async function RecoveryListPage() {
                       </span>
                     </td>
                     <td>
-                      {recovery.warehouse.code} · {recovery.warehouse.name}
+                      {recovery.warehouse.code} · {passcoZoneName(recovery.warehouse)}
                     </td>
                     <td>{recovery.wheatType === "LOCAL" ? "Local" : "Imported"}</td>
                     <td>
-                      Good {recovery.goodBags} {recovery.goodBags === 1 ? "bag" : "bags"} · {formatKg(recovery.goodKg)}
+                      Good{" "}
+                      {formatStoredQuantity({
+                        unit: recovery.goodUnit,
+                        kg: recovery.goodKg,
+                        bagWeightKg: recovery.goodBagWeightKg,
+                        bags: recovery.goodBags,
+                      })}
                       <span className="mt-1 block text-xs text-muted">
-                        Damaged {recovery.damagedBags} {recovery.damagedBags === 1 ? "bag" : "bags"} · {formatKg(recovery.damagedKg)}
+                        Damaged{" "}
+                        {formatStoredQuantity({
+                          unit: recovery.damagedUnit,
+                          kg: recovery.damagedKg,
+                          bagWeightKg: recovery.damagedBagWeightKg,
+                          bags: recovery.damagedBags,
+                        })}
                       </span>
                     </td>
                     <td>{recovery.recoveredFromName}</td>

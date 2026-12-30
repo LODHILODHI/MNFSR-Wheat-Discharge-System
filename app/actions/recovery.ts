@@ -7,16 +7,18 @@ import { dateOnlyUtc, todayInKarachi } from "@/lib/datetime";
 import { toDecimal } from "@/lib/decimal";
 import { getUploadFile, validateImageUpload } from "@/lib/image-uploads";
 import { prisma } from "@/lib/prisma";
+import { resolveQuantityEntry } from "@/lib/quantity-entry";
+import { saveErrorMessage } from "@/lib/save-error";
 import {
   applyStockChanges,
   checkCapacity,
+  deltasForQuantityIn,
   lockWarehouse,
-  recoveryLinesToDeltas,
+  quantityToStoredLine,
   runStockTransaction,
 } from "@/lib/stock";
 import { collectUploadFiles, saveUploads, validateUploads } from "@/lib/uploads";
 import { recoverySchema, type RecoveryFormState } from "@/lib/validations/recovery";
-import { parseJsonField } from "@/lib/validations/stock";
 
 function karachiStamp(date = new Date()) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -38,12 +40,6 @@ export async function createRecoveryAction(
   formData: FormData,
 ): Promise<RecoveryFormState> {
   const user = await requireAppUser();
-  const lines = parseJsonField(formData.get("lines"));
-
-  if (lines === null) {
-    return { message: "Bag lines could not be read." };
-  }
-
   const warehouseId =
     user.role === "ADMIN" ? user.warehouseId ?? "" : String(formData.get("warehouseId") ?? "");
 
@@ -61,12 +57,49 @@ export async function createRecoveryAction(
     firCaseNumber: formData.get("firCaseNumber") || undefined,
     recoveringOfficerName: formData.get("recoveringOfficerName"),
     remarks: formData.get("remarks") || undefined,
-    lines,
+    goodUnit: formData.get("goodUnit"),
+    goodQuantity: String(formData.get("goodQuantity") ?? ""),
+    goodBagWeightKg: String(formData.get("goodBagWeightKg") ?? ""),
+    goodBags: String(formData.get("goodBags") ?? ""),
+    damagedUnit: formData.get("damagedUnit"),
+    damagedQuantity: String(formData.get("damagedQuantity") ?? ""),
+    damagedBagWeightKg: String(formData.get("damagedBagWeightKg") ?? ""),
+    damagedBags: String(formData.get("damagedBags") ?? ""),
     confirmLocked: formData.get("confirmLocked"),
   });
 
   if (!parsed.success) {
     return { errors: parsed.error.flatten().fieldErrors };
+  }
+
+  const good = resolveQuantityEntry(
+    {
+      unit: parsed.data.goodUnit,
+      quantity: parsed.data.goodQuantity ?? "",
+      bagWeightKg: parsed.data.goodBagWeightKg ?? "",
+      bags: parsed.data.goodBags ?? "",
+    },
+    { label: "Good quantity", allowZero: true },
+  );
+  if (!good.ok) {
+    return { errors: { goodQuantity: [good.message] } };
+  }
+
+  const damaged = resolveQuantityEntry(
+    {
+      unit: parsed.data.damagedUnit,
+      quantity: parsed.data.damagedQuantity ?? "",
+      bagWeightKg: parsed.data.damagedBagWeightKg ?? "",
+      bags: parsed.data.damagedBags ?? "",
+    },
+    { label: "Damaged quantity", allowZero: true },
+  );
+  if (!damaged.ok) {
+    return { errors: { damagedQuantity: [damaged.message] } };
+  }
+
+  if (good.kg <= 0 && damaged.kg <= 0) {
+    return { errors: { goodQuantity: ["Enter a good or damaged quantity greater than 0."] } };
   }
 
   if (parsed.data.recoveryDate > todayInKarachi()) {
@@ -93,20 +126,27 @@ export async function createRecoveryAction(
     return { message: uploadError };
   }
 
-  const deltas = recoveryLinesToDeltas(parsed.data.wheatType, parsed.data.lines);
-  const goodLines = parsed.data.lines.filter((line) => line.condition === "GOOD");
-  const damagedLines = parsed.data.lines.filter((line) => line.condition === "DAMAGED");
-  const goodBags = goodLines.reduce((total, line) => total + line.numberOfBags, 0);
-  const damagedBags = damagedLines.reduce((total, line) => total + line.numberOfBags, 0);
-  const goodKg = goodLines.reduce(
-    (total, line) => total.add(toDecimal(line.bagWeightKg).mul(line.numberOfBags)),
-    toDecimal(0),
-  );
-  const damagedKg = damagedLines.reduce(
-    (total, line) => total.add(toDecimal(line.bagWeightKg).mul(line.numberOfBags)),
-    toDecimal(0),
-  );
+  const goodKg = toDecimal(good.kg);
+  const damagedKg = toDecimal(damaged.kg);
   const totalKg = goodKg.add(damagedKg).toDecimalPlaces(3);
+  const goodLine = quantityToStoredLine({
+    kg: goodKg,
+    unit: good.unit,
+    bagWeightKg: good.bagWeightKg,
+    bags: good.bags,
+  });
+  const damagedLine = quantityToStoredLine({
+    kg: damagedKg,
+    unit: damaged.unit,
+    bagWeightKg: damaged.bagWeightKg,
+    bags: damaged.bags,
+  });
+  const goodBags = good.unit === "BAGS" && good.bags ? good.bags : 0;
+  const damagedBags = damaged.unit === "BAGS" && damaged.bags ? damaged.bags : 0;
+  const deltas = [
+    ...deltasForQuantityIn(parsed.data.wheatType, goodKg, "GOOD"),
+    ...deltasForQuantityIn(parsed.data.wheatType, damagedKg, "DAMAGED"),
+  ];
 
   let recoveryId = "";
 
@@ -163,16 +203,36 @@ export async function createRecoveryAction(
           goodKg,
           damagedBags,
           damagedKg,
+          goodUnit: good.unit,
+          damagedUnit: damaged.unit,
+          goodBagWeightKg: good.bagWeightKg,
+          damagedBagWeightKg: damaged.bagWeightKg,
           createdById: user.id,
           reviewedAt: reviewedBySuperAdmin ? new Date() : null,
           reviewedById: reviewedBySuperAdmin ? user.id : null,
           lines: {
-            create: parsed.data.lines.map((line) => ({
-              bagWeightKg: line.bagWeightKg,
-              numberOfBags: line.numberOfBags,
-              totalKg: toDecimal(line.bagWeightKg).mul(line.numberOfBags).toDecimalPlaces(3),
-              condition: line.condition,
-            })),
+            create: [
+              ...(goodKg.gt(0)
+                ? [
+                    {
+                      bagWeightKg: goodLine.bagWeightKg,
+                      numberOfBags: goodLine.numberOfBags,
+                      totalKg: goodLine.totalKg,
+                      condition: "GOOD" as const,
+                    },
+                  ]
+                : []),
+              ...(damagedKg.gt(0)
+                ? [
+                    {
+                      bagWeightKg: damagedLine.bagWeightKg,
+                      numberOfBags: damagedLine.numberOfBags,
+                      totalKg: damagedLine.totalKg,
+                      condition: "DAMAGED" as const,
+                    },
+                  ]
+                : []),
+            ],
           },
         },
       });
@@ -222,8 +282,9 @@ export async function createRecoveryAction(
             goodKg: goodKg.toFixed(3),
             damagedBags,
             damagedKg: damagedKg.toFixed(3),
+            goodUnit: good.unit,
+            damagedUnit: damaged.unit,
             overCapacity: capacity.overCapacity,
-            lines: parsed.data.lines,
           },
         },
       });
@@ -232,8 +293,7 @@ export async function createRecoveryAction(
     });
   } catch (error) {
     return {
-      message:
-        error instanceof Error ? error.message : "Recovery could not be saved.",
+      message: saveErrorMessage(error, "Recovery could not be saved."),
     };
   }
 

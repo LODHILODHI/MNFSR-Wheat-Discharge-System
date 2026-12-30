@@ -5,6 +5,7 @@ import { CreateComplaintButton } from "@/components/create-complaint-button";
 import { EmptyState, PageHeader, StatusBadge } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
 import { formatKarachiDateTime } from "@/lib/datetime";
+import { passcoZoneName } from "@/lib/passco-calc";
 import { listComplaintTargets, listComplaintsForUser } from "@/lib/queries";
 
 export const instant = false;
@@ -69,7 +70,7 @@ export default async function ComplaintsPage(
                     </Link>
                   </td>
                   <td>
-                    {complaint.warehouse.code} · {complaint.warehouse.name}
+                    {complaint.warehouse.code} · {passcoZoneName(complaint.warehouse)}
                   </td>
                   <td>
                     {complaint.targetType === "DISPATCH"

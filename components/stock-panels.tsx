@@ -2,53 +2,32 @@ import Link from "next/link";
 import type { StockBalance, StockLedger } from "../generated/prisma/client";
 import { StatCard } from "@/components/ui";
 import { formatKarachiDateTime } from "@/lib/datetime";
-import { decimalString, formatKg, formatKgAsMt, formatMt } from "@/lib/decimal";
+import { decimalString, formatKg, formatKgAsMt, toDecimal } from "@/lib/decimal";
 
 type LedgerRow = StockLedger & { user: { name: string } };
 
 export function StockSummaryCards({
-  capacityMt,
   localKg,
   importedKg,
   damagedKg,
-  totalKg,
-  remainingKg,
 }: {
-  capacityMt: { toString(): string } | string | number | null;
   localKg: { toString(): string } | string | number;
   importedKg: { toString(): string } | string | number;
   damagedKg: { toString(): string } | string | number;
-  totalKg: { toString(): string } | string | number;
-  remainingKg: { toString(): string } | string | number | null;
 }) {
+  const damaged = toDecimal(damagedKg.toString());
+  const total = toDecimal(localKg.toString())
+    .add(toDecimal(importedKg.toString()))
+    .add(damaged);
+
   return (
-    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-      <StatCard
-        label="Capacity"
-        value={capacityMt == null ? "Not set" : formatMt(capacityMt.toString())}
-        tone="deep"
-      />
-      <StatCard
-        label="Local good stock"
-        value={formatKgAsMt(localKg.toString())}
-        tone="green"
-      />
-      <StatCard
-        label="Imported good stock"
-        value={formatKgAsMt(importedKg.toString())}
-        tone="teal"
-      />
-      <StatCard
-        label="Damaged stock"
-        value={formatKgAsMt(damagedKg.toString())}
-        tone="amber"
-      />
-      <StatCard
-        label="Remaining capacity"
-        value={remainingKg == null ? "—" : formatKgAsMt(remainingKg.toString())}
-        hint={`On hand ${formatKg(totalKg.toString())}`}
-        tone="green"
-      />
+    <div className={`grid gap-3 ${damaged.gt(0) ? "md:grid-cols-2 xl:grid-cols-4" : "md:grid-cols-3"}`}>
+      <StatCard label="Local" value={formatKgAsMt(localKg.toString())} tone="green" />
+      <StatCard label="Imported" value={formatKgAsMt(importedKg.toString())} tone="teal" />
+      <StatCard label="Closing" value={formatKgAsMt(total)} tone="deep" />
+      {damaged.gt(0) ? (
+        <StatCard label="Damaged" value={formatKgAsMt(damagedKg.toString())} tone="amber" />
+      ) : null}
     </div>
   );
 }
@@ -116,7 +95,7 @@ export function StockLedgerTable({ entries }: { entries: LedgerRow[] }) {
           {entries.length === 0 ? (
             <tr>
               <td colSpan={5} className="py-10 text-center text-muted">
-                No ledger entries yet.
+                No stock movement yet.
               </td>
             </tr>
           ) : (
@@ -126,13 +105,11 @@ export function StockLedgerTable({ entries }: { entries: LedgerRow[] }) {
                 <td>{entry.sourceType.replaceAll("_", " ")}</td>
                 <td>
                   {entry.wheatType === "LOCAL" ? "Local" : "Imported"} ·{" "}
-                  {entry.condition === "GOOD" ? "Good" : "Damaged"} ·{" "}
-                  {decimalString(entry.bagWeightKg)} kg
+                  {entry.condition === "GOOD" ? "Good" : "Damaged"}
                 </td>
                 <td>
-                  {entry.bagsDelta > 0 ? "+" : ""}
-                  {entry.bagsDelta} bags · {entry.kgDelta.gt(0) ? "+" : ""}
-                  {formatKg(entry.kgDelta)}
+                  {entry.kgDelta.gt(0) ? "+" : ""}
+                  {formatKgAsMt(entry.kgDelta)}
                 </td>
                 <td>{entry.user.name}</td>
               </tr>

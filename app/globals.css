@@ -71,6 +71,13 @@ button {
   box-shadow: 0 0 0 4px rgba(27, 107, 77, 0.12);
 }
 
+.field[aria-invalid="true"],
+.field-invalid {
+  border-color: #b42318;
+  background: #fff7f6;
+  box-shadow: 0 0 0 4px rgba(180, 35, 24, 0.12);
+}
+
 textarea.field {
   height: auto;
   min-height: 6.5rem;

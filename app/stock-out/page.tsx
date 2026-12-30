@@ -4,7 +4,8 @@ import { AppShell } from "@/components/app-shell";
 import { ButtonLink, EmptyState, PageHeader, StatusBadge } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
 import { formatKarachiDateTime } from "@/lib/datetime";
-import { formatKg } from "@/lib/decimal";
+import { formatStoredQuantity } from "@/lib/quantity-entry";
+import { passcoZoneName } from "@/lib/passco-calc";
 import { listDispatchesForUser } from "@/lib/queries";
 
 export const instant = false;
@@ -54,11 +55,16 @@ export default async function StockOutListPage() {
                     </span>
                   </td>
                   <td>
-                    {dispatch.warehouse.code} · {dispatch.warehouse.name}
+                    {dispatch.warehouse.code} · {passcoZoneName(dispatch.warehouse)}
                   </td>
                   <td>{dispatch.wheatType === "LOCAL" ? "Local" : "Imported"}</td>
                   <td>
-                    {dispatch.totalBags} bags · {formatKg(dispatch.releasedKg)}
+                    {formatStoredQuantity({
+                      unit: dispatch.releasedUnit,
+                      kg: dispatch.releasedKg,
+                      bagWeightKg: dispatch.releasedBagWeightKg,
+                      bags: dispatch.releasedBags,
+                    })}
                   </td>
                   <td>{dispatch.destinationPlace}</td>
                   <td>

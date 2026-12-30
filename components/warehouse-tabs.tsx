@@ -2,15 +2,17 @@ import Link from "next/link";
 import { Tabs } from "@/components/tabs";
 import { ButtonLink, EmptyState, StatusBadge } from "@/components/ui";
 import { formatKarachiDate, formatKarachiDateTime } from "@/lib/datetime";
-import { formatKg } from "@/lib/decimal";
+import { formatStoredQuantity } from "@/lib/quantity-entry";
 
 type DispatchRow = {
   id: string;
   challanNumber: string;
   createdAt: Date;
   wheatType: "LOCAL" | "IMPORTED";
-  totalBags: number;
   releasedKg: { toString(): string };
+  releasedUnit: string;
+  releasedBagWeightKg: { toString(): string } | null;
+  releasedBags: number | null;
   destinationPlace: string;
   status: string;
   createdBy: { name: string };
@@ -26,6 +28,10 @@ type RecoveryRow = {
   goodKg: { toString(): string };
   damagedBags: number;
   damagedKg: { toString(): string };
+  goodUnit: string;
+  damagedUnit: string;
+  goodBagWeightKg: { toString(): string } | null;
+  damagedBagWeightKg: { toString(): string } | null;
   recoveredFromName: string;
   status: string;
   reviewedAt: Date | null;
@@ -63,7 +69,7 @@ export function WarehouseTabs({
         {
           id: "overview",
           label: "Overview",
-          hint: "Live stock, PASSCO figures, and warehouse details.",
+          hint: "Warehouse stock and warehouse details.",
           content: overview,
         },
         {
@@ -149,7 +155,12 @@ function WarehouseStockOutPanel({
                   </td>
                   <td>{dispatch.wheatType === "LOCAL" ? "Local" : "Imported"}</td>
                   <td>
-                    {dispatch.totalBags} bags · {formatKg(dispatch.releasedKg.toString())}
+                    {formatStoredQuantity({
+                      unit: dispatch.releasedUnit,
+                      kg: dispatch.releasedKg,
+                      bagWeightKg: dispatch.releasedBagWeightKg,
+                      bags: dispatch.releasedBags,
+                    })}
                   </td>
                   <td>{dispatch.destinationPlace}</td>
                   <td>
@@ -221,12 +232,21 @@ function WarehouseRecoveryPanel({
                     </td>
                     <td>{recovery.wheatType === "LOCAL" ? "Local" : "Imported"}</td>
                     <td>
-                      Good {recovery.goodBags} {recovery.goodBags === 1 ? "bag" : "bags"} ·{" "}
-                      {formatKg(recovery.goodKg.toString())}
+                      Good{" "}
+                      {formatStoredQuantity({
+                        unit: recovery.goodUnit,
+                        kg: recovery.goodKg,
+                        bagWeightKg: recovery.goodBagWeightKg,
+                        bags: recovery.goodBags,
+                      })}
                       <span className="mt-1 block text-xs text-muted">
-                        Damaged {recovery.damagedBags}{" "}
-                        {recovery.damagedBags === 1 ? "bag" : "bags"} ·{" "}
-                        {formatKg(recovery.damagedKg.toString())}
+                        Damaged{" "}
+                        {formatStoredQuantity({
+                          unit: recovery.damagedUnit,
+                          kg: recovery.damagedKg,
+                          bagWeightKg: recovery.damagedBagWeightKg,
+                          bags: recovery.damagedBags,
+                        })}
                       </span>
                     </td>
                     <td>{recovery.recoveredFromName}</td>

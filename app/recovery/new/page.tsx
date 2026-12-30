@@ -4,7 +4,7 @@ import { RecoveryForm } from "@/components/recovery-form";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
 import { todayInKarachi } from "@/lib/datetime";
-import { decimalString } from "@/lib/decimal";
+import { passcoZoneName } from "@/lib/passco-calc";
 import { listRecoveryWarehouses } from "@/lib/queries";
 
 export const instant = false;
@@ -35,7 +35,7 @@ export default async function NewRecoveryPage(props: PageProps<"/recovery/new">)
       <PageHeader
         eyebrow="Recovery"
         title="Record recovery"
-        description="Enter the recovered wheat, the person it came from, and the recovery details. Good bags add stock. Damaged bags stay separate."
+        description="Enter the recovered wheat, the person it came from, and the recovery details. Enter good and damaged quantity in kg, MT, or bags. Good quantity adds stock. Damaged quantity stays separate."
         actions={
           <ButtonLink href={backHref} variant="secondary">
             {lockedWarehouseId && user.role === "SUPER_ADMIN"
@@ -57,10 +57,8 @@ export default async function NewRecoveryPage(props: PageProps<"/recovery/new">)
           today={todayInKarachi()}
           warehouses={warehouses.map((warehouse) => ({
             id: warehouse.id,
-            name: warehouse.name,
+            name: passcoZoneName(warehouse),
             code: warehouse.code,
-            capacityKg: decimalString(warehouse.capacityKg),
-            currentKg: decimalString(warehouse.currentKg),
           }))}
         />
       )}

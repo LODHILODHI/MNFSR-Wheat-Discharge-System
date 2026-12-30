@@ -2,17 +2,12 @@ import { redirect } from "next/navigation";
 import { io } from "next/cache";
 import { AppShell } from "@/components/app-shell";
 import { CreateComplaintButton } from "@/components/create-complaint-button";
-import {
-  SetupCallout,
-  StockBalanceTable,
-  StockLedgerTable,
-  StockSummaryCards,
-} from "@/components/stock-panels";
-import { CollapsiblePasscoSection } from "@/components/collapsible-passco-section";
-import { PasscoSummaryTiles, PasscoWarehousePosition } from "@/components/passco-stock-panels";
+import { SetupCallout, StockLedgerTable, StockSummaryCards } from "@/components/stock-panels";
+import { WarehouseStockPosition } from "@/components/warehouse-stock-position";
 import { WarehouseTabs } from "@/components/warehouse-tabs";
-import { Card, PageHeader, StatusBadge } from "@/components/ui";
+import { Card, PageHeader } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
+import { passcoZoneName } from "@/lib/passco-calc";
 import {
   getCanonicalPasscoReport,
   getPasscoZoneForUser,
@@ -71,12 +66,14 @@ export default async function MyWarehousePage(props: PageProps<"/warehouse">) {
       listComplaintsForUser(user, warehouse.id),
       listComplaintTargets(user),
     ]);
+  const displayName = passcoZone?.zone ?? passcoZoneName(warehouse);
+  const movements = overview.ledger.filter((entry) => entry.sourceType !== "OPENING_STOCK");
 
   return (
     <AppShell user={user} title="My warehouse" wide>
       <PageHeader
         eyebrow={warehouse.code}
-        title={warehouse.name}
+        title={displayName}
         description={`${warehouse.district}, ${warehouse.province}`}
       />
 
@@ -97,58 +94,41 @@ export default async function MyWarehousePage(props: PageProps<"/warehouse">) {
         overview={
           <div className="space-y-6">
             <Card>
-              <div className="mb-5 flex items-center justify-between gap-3">
-                <h3 className="text-lg font-semibold">Warehouse profile</h3>
-                <StatusBadge tone={warehouse.setupCompletedAt ? "ok" : "warn"}>
-                  {warehouse.setupCompletedAt ? "Setup completed" : "Setup pending"}
-                </StatusBadge>
-              </div>
+              <h3 className="mb-5 text-lg font-semibold">Warehouse profile</h3>
               <dl className="grid gap-4 md:grid-cols-2">
+                <Item label="Code" value={warehouse.code} />
                 <Item label="Province" value={warehouse.province} />
                 <Item label="District" value={warehouse.district} />
-                <Item label="Address" value={warehouse.address} />
-                <Item label="In-charge" value={warehouse.inChargeName ?? "—"} />
-                <Item label="In-charge phone" value={warehouse.inChargePhone ?? "—"} />
               </dl>
             </Card>
 
             {!warehouse.setupCompletedAt ? (
-              <SetupCallout href="/warehouse/setup" warehouseName={warehouse.name} />
+              <SetupCallout href="/warehouse/setup" warehouseName={displayName} />
             ) : (
-              <>
-                <section className="space-y-4">
-                  <div>
-                    <p className="section-kicker">Current stock</p>
-                    <h3 className="mt-1 text-lg font-semibold">Live warehouse stock</h3>
-                    <p className="mt-1 text-sm text-muted">
-                      Stock Out reduces this stock. Recovery adds to it.
-                    </p>
-                  </div>
-                  <StockSummaryCards
-                    capacityMt={warehouse.capacityMt}
+              <section className="space-y-4">
+                <div>
+                  <p className="section-kicker">Current stock</p>
+                  <h3 className="mt-1 text-lg font-semibold">Warehouse stock</h3>
+                  <p className="mt-1 text-sm text-muted">
+                    Stock Out reduces this stock. Recovery adds to it.
+                  </p>
+                </div>
+                {passcoZone ? (
+                  <WarehouseStockPosition
+                    zone={passcoZone}
                     localKg={overview.totals.localKg}
                     importedKg={overview.totals.importedKg}
                     damagedKg={overview.totals.damagedKg}
-                    totalKg={overview.totals.totalKg}
-                    remainingKg={overview.remainingKg}
                   />
-                  <StockBalanceTable balances={overview.balances} />
-                  <StockLedgerTable entries={overview.ledger} />
-                </section>
-
-                <CollapsiblePasscoSection
-                  description="Original PASSCO figures for your warehouse, with the calculation check."
-                  summary={passcoZone ? <PasscoSummaryTiles zone={passcoZone} /> : null}
-                >
-                  {passcoZone ? (
-                    <PasscoWarehousePosition report={passcoZone.report} zone={passcoZone} />
-                  ) : (
-                    <p className="text-sm text-muted">
-                      Your warehouse is not on the PASSCO report yet.
-                    </p>
-                  )}
-                </CollapsiblePasscoSection>
-              </>
+                ) : (
+                  <StockSummaryCards
+                    localKg={overview.totals.localKg}
+                    importedKg={overview.totals.importedKg}
+                    damagedKg={overview.totals.damagedKg}
+                  />
+                )}
+                <StockLedgerTable entries={movements} />
+              </section>
             )}
           </div>
         }

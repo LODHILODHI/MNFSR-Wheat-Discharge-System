@@ -3,6 +3,7 @@ import { AppShell } from "@/components/app-shell";
 import { UsersAdminPanel } from "@/components/users-admin-panel";
 import { PageHeader } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/dal";
+import { passcoZoneName } from "@/lib/passco-calc";
 import { listAdminAccounts, listWarehousesForUser } from "@/lib/queries";
 import { formatKarachiDateTime } from "@/lib/datetime";
 
@@ -20,7 +21,7 @@ export default async function UsersPage() {
     .filter((warehouse) => warehouse.users.length === 0)
     .map((warehouse) => ({
       id: warehouse.id,
-      name: warehouse.name,
+      name: passcoZoneName(warehouse),
       code: warehouse.code,
     }));
 

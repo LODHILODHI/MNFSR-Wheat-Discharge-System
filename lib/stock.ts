@@ -5,7 +5,40 @@ import type {
   StockCondition,
   WheatType,
 } from "../generated/prisma/client";
-import { lineKg, mtToKg, normalizeBagWeight, toDecimal } from "@/lib/decimal";
+import { kgToMt, lineKg, mtToKg, normalizeBagWeight, toDecimal } from "@/lib/decimal";
+
+export const INTERNAL_BAG_KG = new Prisma.Decimal(1);
+
+export function isWholeKg(value: Prisma.Decimal | string | number) {
+  const quantity = toDecimal(value).toDecimalPlaces(3);
+  return quantity.equals(quantity.toDecimalPlaces(0));
+}
+
+export function quantityToInternalLine(quantityKg: Prisma.Decimal | string | number) {
+  const quantity = toDecimal(quantityKg).toDecimalPlaces(3);
+  return {
+    bagWeightKg: INTERNAL_BAG_KG,
+    numberOfBags: Number(quantity.toFixed(0)),
+    totalKg: quantity,
+  };
+}
+
+export function quantityToStoredLine(input: {
+  kg: Prisma.Decimal | string | number;
+  unit: "KG" | "MT" | "BAGS";
+  bagWeightKg?: string | null;
+  bags?: number | null;
+}) {
+  if (input.unit === "BAGS" && input.bagWeightKg && input.bags && input.bags > 0) {
+    return {
+      bagWeightKg: normalizeBagWeight(input.bagWeightKg),
+      numberOfBags: input.bags,
+      totalKg: toDecimal(input.kg).toDecimalPlaces(3),
+    };
+  }
+
+  return quantityToInternalLine(input.kg);
+}
 
 export type StockDelta = {
   wheatType: WheatType;
@@ -195,6 +228,89 @@ export async function checkCapacity(
     capacityKg,
     overCapacity: nextKg.gt(capacityKg),
   };
+}
+
+export async function deltasForQuantityOut(
+  tx: Tx,
+  input: {
+    warehouseId: string;
+    wheatType: WheatType;
+    quantityKg: Prisma.Decimal;
+  },
+) {
+  if (!isWholeKg(input.quantityKg) || input.quantityKg.lte(0)) {
+    throw new Error("Enter quantity in whole kilograms.");
+  }
+
+  const balances = await tx.stockBalance.findMany({
+    where: {
+      warehouseId: input.warehouseId,
+      wheatType: input.wheatType,
+      condition: "GOOD",
+      quantityKg: { gt: 0 },
+    },
+    orderBy: { bagWeightKg: "asc" },
+  });
+
+  const availableKg = balances.reduce(
+    (total, balance) => total.add(balance.quantityKg),
+    new Prisma.Decimal(0),
+  );
+
+  if (availableKg.lt(input.quantityKg)) {
+    throw new Error(
+      `Not enough GOOD ${input.wheatType === "LOCAL" ? "Local" : "Imported"} stock. Available is ${kgToMt(availableKg).toFixed(3)} MT.`,
+    );
+  }
+
+  let remaining = input.quantityKg.toDecimalPlaces(3);
+  const deltas: StockDelta[] = [];
+
+  for (const balance of balances) {
+    if (remaining.lte(0)) {
+      break;
+    }
+
+    const take = Prisma.Decimal.min(toDecimal(balance.quantityKg), remaining).toDecimalPlaces(3);
+    const bagsExact = take.div(balance.bagWeightKg);
+    if (!bagsExact.equals(bagsExact.toDecimalPlaces(0))) {
+      throw new Error("This quantity cannot be released from the current stock.");
+    }
+
+    deltas.push({
+      wheatType: input.wheatType,
+      bagWeightKg: toDecimal(balance.bagWeightKg),
+      condition: "GOOD",
+      bagsDelta: -Number(bagsExact.toFixed(0)),
+      kgDelta: take.neg(),
+    });
+    remaining = remaining.sub(take).toDecimalPlaces(3);
+  }
+
+  return deltas;
+}
+
+export function deltasForQuantityIn(
+  wheatType: WheatType,
+  quantityKg: Prisma.Decimal,
+  condition: StockCondition,
+) {
+  if (quantityKg.lte(0)) {
+    return [];
+  }
+  if (!isWholeKg(quantityKg)) {
+    throw new Error("Enter quantity in whole kilograms.");
+  }
+
+  return [
+    {
+      wheatType,
+      bagWeightKg: INTERNAL_BAG_KG,
+      condition,
+      bagsDelta: Number(quantityKg.toFixed(0)),
+      kgDelta: quantityKg.toDecimalPlaces(3),
+    },
+  ];
 }
 
 export async function applyStockChanges(

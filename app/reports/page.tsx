@@ -3,6 +3,7 @@ import { AppShell } from "@/components/app-shell";
 import { ReportPreview } from "@/components/report-preview";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
+import { passcoZoneName } from "@/lib/passco-calc";
 import { prisma } from "@/lib/prisma";
 import {
   availableReports,
@@ -96,7 +97,7 @@ export default async function ReportsPage(props: PageProps<"/reports">) {
               <option value="">All warehouses</option>
               {warehouses.map((warehouse) => (
                 <option key={warehouse.id} value={warehouse.id}>
-                  {warehouse.code} · {warehouse.name}
+                  {warehouse.code} · {passcoZoneName(warehouse)}
                 </option>
               ))}
             </select>
@@ -105,7 +106,7 @@ export default async function ReportsPage(props: PageProps<"/reports">) {
           <div className="text-sm">
             <p className="mb-1 text-xs font-semibold tracking-[0.08em] text-muted uppercase">Warehouse</p>
             <p className="rounded-2xl bg-mint/70 px-4 py-3 font-medium">
-              {user.warehouseCode} · {user.warehouseName}
+              {user.warehouseCode} · {passcoZoneName({ name: user.warehouseName ?? "Warehouse" })}
             </p>
           </div>
         )}

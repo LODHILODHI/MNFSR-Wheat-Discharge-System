@@ -7,6 +7,7 @@ import { ButtonLink, Card, HeroBanner, StatCard, StatusBadge } from "@/component
 import { requireAppUser } from "@/lib/dal";
 import { formatKarachiDate, formatKarachiDateTime } from "@/lib/datetime";
 import { formatKg, formatKgAsMt } from "@/lib/decimal";
+import { passcoZoneName } from "@/lib/passco-calc";
 import { getDashboardStats } from "@/lib/queries";
 
 export const instant = false;
@@ -31,7 +32,7 @@ export default async function DashboardPage() {
       <AppShell user={user} title="Overview" wide>
         <HeroBanner
           eyebrow="Warehouse desk"
-          title={warehouse ? warehouse.name : "Warehouse overview"}
+          title={warehouse ? passcoZoneName(warehouse) : "Warehouse overview"}
           description={
             warehouse
               ? `${warehouse.code} · ${warehouse.district}, ${warehouse.province}. Local and imported wheat stay separate.`
@@ -57,17 +58,14 @@ export default async function DashboardPage() {
           </Card>
         ) : !warehouse.setupCompletedAt ? (
           <div className="mt-4">
-            <SetupCallout href="/warehouse/setup" warehouseName={warehouse.name} />
+            <SetupCallout href="/warehouse/setup" warehouseName={passcoZoneName(warehouse)} />
           </div>
         ) : overview ? (
           <div className="mt-4 space-y-4">
             <StockSummaryCards
-              capacityMt={warehouse.capacityMt}
               localKg={overview.totals.localKg}
               importedKg={overview.totals.importedKg}
               damagedKg={overview.totals.damagedKg}
-              totalKg={overview.totals.totalKg}
-              remainingKg={overview.remainingKg}
             />
 
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -303,10 +301,12 @@ export default async function DashboardPage() {
           hint={`${superStats.pendingComplaints} pending ${superStats.pendingComplaints === 1 ? "complaint" : "complaints"}`}
           tone="amber"
         />
-        <StatCard compact label="Local good stock" value={formatKgAsMt(superStats.stock.localKg)} tone="green" />
-        <StatCard compact label="Imported good stock" value={formatKgAsMt(superStats.stock.importedKg)} tone="teal" />
-        <StatCard compact label="Damaged stock" value={formatKgAsMt(superStats.stock.damagedKg)} tone="amber" />
-        <StatCard compact label="Total on hand" value={formatKgAsMt(superStats.stock.totalKg)} tone="deep" />
+        <StatCard compact label="Local" value={formatKgAsMt(superStats.stock.localKg)} tone="green" />
+        <StatCard compact label="Imported" value={formatKgAsMt(superStats.stock.importedKg)} tone="teal" />
+        {Number(superStats.stock.damagedKg) > 0 ? (
+          <StatCard compact label="Damaged" value={formatKgAsMt(superStats.stock.damagedKg)} tone="amber" />
+        ) : null}
+        <StatCard compact label="Closing" value={formatKgAsMt(superStats.stock.totalKg)} tone="deep" />
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(18rem,0.7fr)]">
@@ -331,7 +331,7 @@ export default async function DashboardPage() {
                   className="warehouse-tile"
                 >
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold">{warehouse.name}</p>
+                    <p className="truncate text-sm font-semibold">{passcoZoneName(warehouse)}</p>
                     <p className="truncate text-xs text-muted">
                       {warehouse.code} · {warehouse.district}
                       {warehouse.users[0] ? ` · ${warehouse.users[0].name}` : " · Unassigned"}

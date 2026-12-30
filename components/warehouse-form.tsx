@@ -56,21 +56,25 @@ export function WarehouseForm({ warehouse }: { warehouse?: WarehouseValues }) {
         ) : null}
       </div>
       <Field id="warehouse-district" label="District" name="district" defaultValue={warehouse?.district} error={state?.errors?.district?.[0]} />
-      <div className="md:col-span-2">
-        <label htmlFor="warehouse-address" className="mb-1 block text-sm font-medium">
-          Address
-        </label>
-        <textarea
-          id="warehouse-address"
-          name="address"
-          defaultValue={warehouse?.address}
-          required
-          className="field"
-        />
-        {state?.errors?.address ? (
-          <p className="mt-1 text-sm text-danger">{state.errors.address[0]}</p>
-        ) : null}
-      </div>
+      {warehouse?.id ? (
+        <input type="hidden" name="address" value={warehouse.address} />
+      ) : (
+        <div className="md:col-span-2">
+          <label htmlFor="warehouse-address" className="mb-1 block text-sm font-medium">
+            Address
+          </label>
+          <textarea
+            id="warehouse-address"
+            name="address"
+            defaultValue={warehouse?.address}
+            required
+            className="field"
+          />
+          {state?.errors?.address ? (
+            <p className="mt-1 text-sm text-danger">{state.errors.address[0]}</p>
+          ) : null}
+        </div>
+      )}
 
       {state?.message ? (
         <p className="md:col-span-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-danger">

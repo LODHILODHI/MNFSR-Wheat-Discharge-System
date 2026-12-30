@@ -2,19 +2,8 @@ import { z } from "zod";
 import { isCnic } from "@/lib/cnic";
 import { isPakistanMobile, normalizePakistanPhone } from "@/lib/phone";
 import { PAKISTAN_PROVINCES } from "@/lib/pakistan";
-import {
-  bagCountSchema,
-  bagWeightSchema,
-  wheatTypeSchema,
-} from "@/lib/validations/stock";
-
-const decimalString = (label: string) =>
-  z
-    .string()
-    .trim()
-    .regex(/^\d+(\.\d{1,3})?$/, {
-      error: `${label} must be a number with up to 3 decimal places.`,
-    });
+import { QUANTITY_UNITS } from "@/lib/quantity-entry";
+import { wheatTypeSchema } from "@/lib/validations/stock";
 
 const phoneSchema = z
   .string()
@@ -24,19 +13,20 @@ const phoneSchema = z
     error: "Enter a valid mobile number, for example 03001234567.",
   });
 
-export const dispatchLineSchema = z.object({
-  bagWeightKg: bagWeightSchema,
-  numberOfBags: bagCountSchema,
-});
+const optionalText = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => (value ? value : undefined));
 
 export const dispatchSchema = z
   .object({
     warehouseId: z.string().min(1, { error: "Select a warehouse." }),
     wheatType: wheatTypeSchema,
-    requestedKg: decimalString("Requested quantity").refine(
-      (value) => Number(value) > 0,
-      { error: "Requested quantity must be greater than 0." },
-    ),
+    requestedUnit: z.enum(QUANTITY_UNITS, { error: "Select kg, MT, or bags for requested quantity." }),
+    requestedQuantity: optionalText,
+    requestedBagWeightKg: optionalText,
+    requestedBags: optionalText,
     requestReference: z
       .string()
       .trim()
@@ -92,24 +82,11 @@ export const dispatchSchema = z
     plateVisibleConfirmed: z.literal("yes", {
       error: "Confirm that the number plate is visible in the front and back photos.",
     }),
-    lines: z
-      .array(dispatchLineSchema)
-      .min(1, { error: "Add at least one bag line." })
-      .max(100, { error: "Too many bag lines." }),
+    releasedUnit: z.enum(QUANTITY_UNITS, { error: "Select kg, MT, or bags for released quantity." }),
+    releasedQuantity: optionalText,
+    releasedBagWeightKg: optionalText,
+    releasedBags: optionalText,
     confirmLocked: z.literal("yes", {
       error: "Confirm that this Stock Out cannot be edited after submit.",
     }),
-  })
-  .superRefine((value, ctx) => {
-    const releasedKg = value.lines.reduce(
-      (sum, line) => sum + Number(line.bagWeightKg) * line.numberOfBags,
-      0,
-    );
-    if (releasedKg > Number(value.requestedKg) && !value.overReleaseRemark) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["overReleaseRemark"],
-        message: "Add a remark when released quantity is more than requested.",
-      });
-    }
   });

@@ -17,6 +17,12 @@ enum WheatType {
   IMPORTED
 }
 
+enum QuantityUnit {
+  KG
+  MT
+  BAGS
+}
+
 enum StockCondition {
   GOOD
   DAMAGED
@@ -274,6 +280,12 @@ model Dispatch {
   requestedKg              Decimal      @map("requested_kg") @db.Decimal(14, 3)
   releasedKg               Decimal      @map("released_kg") @db.Decimal(14, 3)
   differenceKg             Decimal      @map("difference_kg") @db.Decimal(14, 3)
+  requestedUnit            QuantityUnit @default(KG) @map("requested_unit")
+  releasedUnit             QuantityUnit @default(KG) @map("released_unit")
+  requestedBagWeightKg     Decimal?     @map("requested_bag_weight_kg") @db.Decimal(8, 3)
+  requestedBags            Int?         @map("requested_bags")
+  releasedBagWeightKg      Decimal?     @map("released_bag_weight_kg") @db.Decimal(8, 3)
+  releasedBags             Int?         @map("released_bags")
   requestReference         String?      @map("request_reference")
   requestDate              DateTime?    @map("request_date") @db.Date
   overReleaseRemark        String?      @map("over_release_remark") @db.Text
@@ -347,6 +359,10 @@ model Recovery {
   goodKg                Decimal      @map("good_kg") @db.Decimal(14, 3)
   damagedBags           Int          @map("damaged_bags")
   damagedKg             Decimal      @map("damaged_kg") @db.Decimal(14, 3)
+  goodUnit              QuantityUnit @default(KG) @map("good_unit")
+  damagedUnit           QuantityUnit @default(KG) @map("damaged_unit")
+  goodBagWeightKg       Decimal?     @map("good_bag_weight_kg") @db.Decimal(8, 3)
+  damagedBagWeightKg    Decimal?     @map("damaged_bag_weight_kg") @db.Decimal(8, 3)
   status                RecordStatus @default(ACTIVE)
   createdById           String       @map("created_by_id")
   reviewedAt            DateTime?    @map("reviewed_at")

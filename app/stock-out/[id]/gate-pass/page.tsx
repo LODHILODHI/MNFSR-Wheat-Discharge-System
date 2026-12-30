@@ -6,7 +6,8 @@ import { PrintButton } from "@/components/print-button";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
 import { formatKarachiDateTime } from "@/lib/datetime";
-import { decimalString, formatKg } from "@/lib/decimal";
+import { formatKg } from "@/lib/decimal";
+import { formatStoredQuantity } from "@/lib/quantity-entry";
 import { getDispatchForUser } from "@/lib/queries";
 
 export const instant = false;
@@ -54,7 +55,15 @@ export default async function GatePassPage(
           <Item label="Warehouse" value={`${dispatch.warehouse.name} (${dispatch.warehouse.code})`} />
           <Item label="Date" value={formatKarachiDateTime(dispatch.createdAt)} />
           <Item label="Wheat type" value={dispatch.wheatType === "LOCAL" ? "Local" : "Imported"} />
-          <Item label="Released" value={`${dispatch.totalBags} bags · ${formatKg(dispatch.releasedKg)}`} />
+          <Item
+            label="Released"
+            value={formatStoredQuantity({
+              unit: dispatch.releasedUnit,
+              kg: dispatch.releasedKg,
+              bagWeightKg: dispatch.releasedBagWeightKg,
+              bags: dispatch.releasedBags,
+            })}
+          />
           <Item label="Destination" value={`${dispatch.destinationPlace}, ${dispatch.destinationDistrict}, ${dispatch.destinationProvince}`} />
           <Item label="Receiver" value={`${dispatch.receiverName} · ${dispatch.receiverPhone}`} />
           <Item label="Vehicle" value={dispatch.vehicleRegistration} />
@@ -63,16 +72,12 @@ export default async function GatePassPage(
         <table className="data-table mt-6">
           <thead>
             <tr>
-              <th>Bag weight</th>
-              <th>Bags</th>
               <th>Quantity</th>
             </tr>
           </thead>
           <tbody>
             {dispatch.lines.map((line) => (
               <tr key={line.id}>
-                <td>{decimalString(line.bagWeightKg)} kg</td>
-                <td>{line.numberOfBags}</td>
                 <td>{formatKg(line.totalKg)}</td>
               </tr>
             ))}

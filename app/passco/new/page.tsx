@@ -7,5 +7,5 @@ export const instant = false;
 export default async function NewPasscoReportPage() {
   await io();
   await requireSuperAdmin();
-  redirect("/passco");
+  redirect("/warehouses");
 }

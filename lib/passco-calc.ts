@@ -185,7 +185,7 @@ export function parsePasscoInputs(
   return Object.keys(errors).length > 0 ? { errors } : { figures, errors };
 }
 
-export function passcoZoneName(warehouse: { name: string; district: string }) {
+export function passcoZoneName(warehouse: { name: string; district?: string | null }) {
   const stripped = warehouse.name.replace(/\s+PASSCO Zone$/i, "").trim();
-  return stripped || warehouse.district;
+  return stripped || warehouse.district || warehouse.name;
 }

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isCnic } from "@/lib/cnic";
 import { isPakistanMobile, normalizePakistanPhone } from "@/lib/phone";
-import { recoveryLineSchema, wheatTypeSchema } from "@/lib/validations/stock";
+import { wheatTypeSchema } from "@/lib/validations/stock";
 
 export const recoverySchema = z.object({
   warehouseId: z.string().min(1, { error: "Select a warehouse." }),
@@ -50,10 +50,14 @@ export const recoverySchema = z.object({
     .max(1000)
     .optional()
     .transform((value) => (value ? value : undefined)),
-  lines: z
-    .array(recoveryLineSchema)
-    .min(1, { error: "Add at least one bag line." })
-    .max(100, { error: "Too many bag lines." }),
+  goodUnit: z.enum(["KG", "MT", "BAGS"], { error: "Select kg, MT, or bags for good quantity." }),
+  goodQuantity: z.string().trim().optional(),
+  goodBagWeightKg: z.string().trim().optional(),
+  goodBags: z.string().trim().optional(),
+  damagedUnit: z.enum(["KG", "MT", "BAGS"], { error: "Select kg, MT, or bags for damaged quantity." }),
+  damagedQuantity: z.string().trim().optional(),
+  damagedBagWeightKg: z.string().trim().optional(),
+  damagedBags: z.string().trim().optional(),
   confirmLocked: z.literal("yes", {
     error: "Confirm that this recovery cannot be edited after submit.",
   }),

@@ -4,6 +4,7 @@ import { StockOutForm } from "@/components/stock-out-form";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
 import { decimalString } from "@/lib/decimal";
+import { passcoZoneName } from "@/lib/passco-calc";
 import { listGoodStockForDispatch, listSetupReadyWarehouses } from "@/lib/queries";
 
 export const instant = false;
@@ -24,7 +25,7 @@ export default async function NewStockOutPage(props: PageProps<"/stock-out/new">
             ? [
                 {
                   id: user.warehouseId,
-                  name: user.warehouseName ?? "Warehouse",
+                  name: passcoZoneName({ name: user.warehouseName ?? "Warehouse" }),
                   code: user.warehouseCode ?? "",
                 },
               ]
@@ -49,7 +50,7 @@ export default async function NewStockOutPage(props: PageProps<"/stock-out/new">
       <PageHeader
         eyebrow="Stock Out"
         title="Record Stock Out"
-        description="Release GOOD stock for one truck. Mixed bag weights are allowed. Local and imported wheat stay separate."
+        description="Release GOOD stock for one truck. Enter quantity in kg, MT, or bags. Local and imported wheat stay separate."
         actions={
           <ButtonLink href={backHref} variant="secondary">
             {lockedWarehouseId && user.role === "SUPER_ADMIN"
@@ -70,7 +71,7 @@ export default async function NewStockOutPage(props: PageProps<"/stock-out/new">
           lockedWarehouseId={lockedWarehouseId}
           warehouses={warehouses.map((warehouse) => ({
             id: warehouse.id,
-            name: warehouse.name,
+            name: passcoZoneName(warehouse),
             code: warehouse.code,
           }))}
           balances={balances.map((balance) => ({

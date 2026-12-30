@@ -448,25 +448,16 @@ export async function listRecoveryWarehouses(user: SessionUser) {
       id: true,
       name: true,
       code: true,
-      capacityMt: true,
-      stockBalances: { select: { quantityKg: true } },
+      district: true,
     },
   });
 
-  return warehouses.map((warehouse) => {
-    const currentKg = warehouse.stockBalances.reduce(
-      (total, balance) => total.add(balance.quantityKg),
-      new Prisma.Decimal(0),
-    );
-
-    return {
-      id: warehouse.id,
-      name: warehouse.name,
-      code: warehouse.code,
-      capacityKg: toDecimal(warehouse.capacityMt ?? 0).mul(1000),
-      currentKg,
-    };
-  });
+  return warehouses.map((warehouse) => ({
+    id: warehouse.id,
+    name: warehouse.name,
+    code: warehouse.code,
+    district: warehouse.district,
+  }));
 }
 
 export async function listComplaintsForUser(user: SessionUser, warehouseId?: string) {
@@ -560,7 +551,7 @@ export async function listSetupReadyWarehouses() {
       id: true,
       name: true,
       code: true,
-      capacityMt: true,
+      district: true,
     },
   });
 }

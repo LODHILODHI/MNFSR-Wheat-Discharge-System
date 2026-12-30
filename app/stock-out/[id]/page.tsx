@@ -4,7 +4,8 @@ import { AppShell } from "@/components/app-shell";
 import { ButtonLink, Card, PageHeader, StatusBadge } from "@/components/ui";
 import { requireAppUser } from "@/lib/dal";
 import { formatKarachiDate, formatKarachiDateTime } from "@/lib/datetime";
-import { decimalString, formatKg } from "@/lib/decimal";
+import { formatKg } from "@/lib/decimal";
+import { formatStoredQuantity } from "@/lib/quantity-entry";
 import { getDispatchForUser } from "@/lib/queries";
 
 export const instant = false;
@@ -48,8 +49,24 @@ export default async function StockOutDetailPage(
         </div>
         <dl className="grid gap-4 md:grid-cols-2">
           <Item label="Wheat type" value={dispatch.wheatType === "LOCAL" ? "Local" : "Imported"} />
-          <Item label="Requested" value={formatKg(dispatch.requestedKg)} />
-          <Item label="Released" value={formatKg(dispatch.releasedKg)} />
+          <Item
+            label="Requested"
+            value={formatStoredQuantity({
+              unit: dispatch.requestedUnit,
+              kg: dispatch.requestedKg,
+              bagWeightKg: dispatch.requestedBagWeightKg,
+              bags: dispatch.requestedBags,
+            })}
+          />
+          <Item
+            label="Released"
+            value={formatStoredQuantity({
+              unit: dispatch.releasedUnit,
+              kg: dispatch.releasedKg,
+              bagWeightKg: dispatch.releasedBagWeightKg,
+              bags: dispatch.releasedBags,
+            })}
+          />
           <Item label="Difference" value={formatKg(dispatch.differenceKg)} />
           <Item label="Destination" value={`${dispatch.destinationPlace}, ${dispatch.destinationDistrict}`} />
           <Item label="Receiver" value={`${dispatch.receiverName} · ${dispatch.receiverPhone}`} />
@@ -62,21 +79,17 @@ export default async function StockOutDetailPage(
 
       <div className="table-wrap mt-6 overflow-x-auto">
         <div className="border-b border-line px-5 py-4">
-          <h3 className="font-semibold">Bag lines</h3>
+          <h3 className="font-semibold">Released quantity</h3>
         </div>
         <table className="data-table">
           <thead>
             <tr>
-              <th>Bag weight</th>
-              <th>Bags</th>
               <th>Quantity</th>
             </tr>
           </thead>
           <tbody>
             {dispatch.lines.map((line) => (
               <tr key={line.id}>
-                <td>{decimalString(line.bagWeightKg)} kg</td>
-                <td>{line.numberOfBags}</td>
                 <td>{formatKg(line.totalKg)}</td>
               </tr>
             ))}

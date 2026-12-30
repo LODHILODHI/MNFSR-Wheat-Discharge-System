@@ -5,6 +5,7 @@ import { CreateWarehouseButton } from "@/components/create-warehouse-button";
 import { EmptyState, PageHeader, StatCard, StatusBadge } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/dal";
 import { decimalString, kgToMt, toDecimal } from "@/lib/decimal";
+import { passcoZoneName } from "@/lib/passco-calc";
 import { listWarehousesForUser } from "@/lib/queries";
 
 export const instant = false;
@@ -68,7 +69,7 @@ export default async function WarehousesPage(
       <PageHeader
         eyebrow="Network"
         title="Warehouses"
-        description="Open a warehouse to see live stock, PASSCO figures, Stock Out, Recovery, Complaints, and warehouse details."
+        description="Open a warehouse to see stock, Stock Out, Recovery, Complaints, and warehouse details."
         actions={<CreateWarehouseButton defaultOpen={openCreate} />}
       />
 
@@ -78,11 +79,13 @@ export default async function WarehousesPage(
         </div>
       ) : (
         <div className="space-y-5">
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <StatCard label="Local good stock" value={`${decimalString(kgToMt(network.localKg))} MT`} tone="green" />
-            <StatCard label="Imported good stock" value={`${decimalString(kgToMt(network.importedKg))} MT`} tone="teal" />
-            <StatCard label="Damaged stock" value={`${decimalString(kgToMt(network.damagedKg))} MT`} tone="amber" />
-            <StatCard label="Total on hand" value={`${decimalString(kgToMt(network.totalKg))} MT`} tone="deep" />
+          <div className={`grid gap-4 ${network.damagedKg.gt(0) ? "md:grid-cols-2 xl:grid-cols-4" : "md:grid-cols-3"}`}>
+            <StatCard label="Local" value={`${decimalString(kgToMt(network.localKg))} MT`} tone="green" />
+            <StatCard label="Imported" value={`${decimalString(kgToMt(network.importedKg))} MT`} tone="teal" />
+            <StatCard label="Closing" value={`${decimalString(kgToMt(network.localKg.add(network.importedKg).add(network.damagedKg)))} MT`} tone="deep" />
+            {network.damagedKg.gt(0) ? (
+              <StatCard label="Damaged" value={`${decimalString(kgToMt(network.damagedKg))} MT`} tone="amber" />
+            ) : null}
           </div>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {warehouses.map((warehouse) => {
@@ -97,7 +100,7 @@ export default async function WarehousesPage(
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="section-kicker">{warehouse.code}</p>
-                      <h3 className="mt-1 text-lg font-semibold">{warehouse.name}</h3>
+                      <h3 className="mt-1 text-lg font-semibold">{passcoZoneName(warehouse)}</h3>
                       <p className="mt-1 text-sm text-muted">
                         {warehouse.district}, {warehouse.province}
                       </p>
