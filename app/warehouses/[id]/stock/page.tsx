@@ -8,7 +8,7 @@ import { decimalString, kgToMt } from "@/lib/decimal";
 import { emptyPasscoInput, passcoZoneName, PASSCO_INPUT_FIELDS, roundPasscoMt } from "@/lib/passco-calc";
 import {
   getCanonicalPasscoReport,
-  getPasscoZoneForUser,
+  getLatestPasscoZoneForUser,
   getWarehouseForUser,
   getWarehouseStockOverview,
 } from "@/lib/queries";
@@ -31,7 +31,7 @@ export default async function WarehouseStockEditPage(
   const [overview, passcoZone] = await Promise.all([
     getWarehouseStockOverview(warehouse.id),
     passcoReport
-      ? getPasscoZoneForUser(user, warehouse.id, passcoReport.id)
+      ? getLatestPasscoZoneForUser(user, warehouse.id, passcoReport.id)
       : Promise.resolve(null),
   ]);
   const displayName = passcoZone?.zone ?? passcoZoneName(warehouse);
@@ -70,7 +70,7 @@ export default async function WarehouseStockEditPage(
       <PageHeader
         eyebrow={warehouse.code}
         title={`Edit ${displayName} stock`}
-        description="Super Admin can correct Local, Imported, and the stored stock heads. Totals calculate automatically. Closing stays the live stock."
+        description="This form shows the latest Opening, Dispatch, and live Closing. Super Admin can correct any head. Totals calculate automatically."
         actions={
           <>
             <ButtonLink href={`/warehouses/${warehouse.id}`} variant="secondary">

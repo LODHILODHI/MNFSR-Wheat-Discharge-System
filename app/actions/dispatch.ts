@@ -237,13 +237,17 @@ async function readDispatchForm(
   };
 }
 
-function revalidateDispatchPaths(dispatchId?: string) {
+function revalidateDispatchPaths(dispatchId?: string, warehouseIds: string[] = []) {
   revalidatePath("/stock-out");
   revalidatePath("/dashboard");
   revalidatePath("/warehouse");
   revalidatePath("/warehouses");
   revalidatePath("/province");
   revalidatePath("/reports");
+  for (const warehouseId of warehouseIds) {
+    revalidatePath(`/warehouses/${warehouseId}`);
+    revalidatePath(`/warehouses/${warehouseId}/stock`);
+  }
   if (dispatchId) {
     revalidatePath(`/stock-out/${dispatchId}`);
     revalidatePath(`/stock-out/${dispatchId}/gate-pass`);
@@ -431,7 +435,7 @@ export async function createDispatchAction(
     };
   }
 
-  revalidateDispatchPaths(dispatchId);
+  revalidateDispatchPaths(dispatchId, [data.warehouseId]);
   redirect(`/stock-out/${dispatchId}`);
 }
 
@@ -767,7 +771,7 @@ export async function updateDispatchAction(
     };
   }
 
-  revalidateDispatchPaths(dispatchId);
+  revalidateDispatchPaths(dispatchId, [existing.warehouseId, data.warehouseId]);
   redirect(`/stock-out/${dispatchId}`);
 }
 
@@ -832,6 +836,6 @@ export async function deleteDispatchAction(
     };
   }
 
-  revalidateDispatchPaths(dispatchId);
+  revalidateDispatchPaths(dispatchId, [existing.warehouseId]);
   redirect("/stock-out");
 }

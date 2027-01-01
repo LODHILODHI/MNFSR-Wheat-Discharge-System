@@ -10,7 +10,7 @@ import { requireAppUser } from "@/lib/dal";
 import { passcoZoneName } from "@/lib/passco-calc";
 import {
   getCanonicalPasscoReport,
-  getPasscoZoneForUser,
+  getLatestPasscoZoneForUser,
   getWarehouseForUser,
   getWarehouseStockOverview,
   listComplaintTargets,
@@ -59,7 +59,7 @@ export default async function MyWarehousePage(props: PageProps<"/warehouse">) {
     await Promise.all([
       getWarehouseStockOverview(warehouse.id),
       passcoReport
-        ? getPasscoZoneForUser(user, warehouse.id, passcoReport.id)
+        ? getLatestPasscoZoneForUser(user, warehouse.id, passcoReport.id)
         : Promise.resolve(null),
       listDispatchesForUser(user, warehouse.id),
       listRecoveriesForUser(user, warehouse.id),
@@ -110,7 +110,7 @@ export default async function MyWarehousePage(props: PageProps<"/warehouse">) {
                   <p className="section-kicker">Current stock</p>
                   <h3 className="mt-1 text-lg font-semibold">Warehouse stock</h3>
                   <p className="mt-1 text-sm text-muted">
-                    Stock Out reduces this stock. Recovery adds to it.
+                    Stock Out updates Dispatch and reduces Closing. Recovery good wheat updates Opening and Closing. Loss heads stay until Super Admin edits stock figures.
                   </p>
                 </div>
                 {passcoZone ? (

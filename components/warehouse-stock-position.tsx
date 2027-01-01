@@ -68,7 +68,7 @@ export function WarehouseStockPosition({
         <div className="border-b border-line px-5 py-4">
           <h3 className="font-semibold">Warehouse stock</h3>
           <p className="text-sm text-muted">
-            Local, imported, and total figures in metric tons. Stock Out reduces closing stock. Recovery adds to it.
+            Local, imported, and total figures in metric tons. Stock Out updates Dispatch and reduces Closing. Recovery good wheat updates Opening and Closing. Loss heads stay until Super Admin edits stock figures.
           </p>
         </div>
         <table className="data-table">

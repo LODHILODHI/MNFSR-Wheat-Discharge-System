@@ -188,7 +188,8 @@ export function WarehouseStockEditForm({
 
       <p className="text-sm text-muted">
         Totals are Local plus Imported. Total losses are Shortage / theft plus Damaged PCSIR unfit
-        plus Damaged flood plus Deteriorated. Closing stays the live Local and Imported stock.
+        plus Damaged flood plus Deteriorated. Opening and Dispatch start from the latest figures.
+        Closing stays the live Local and Imported stock. Saving these figures makes them the new baseline.
       </p>
 
       {state?.message ? <p className="text-sm text-danger">{state.message}</p> : null}

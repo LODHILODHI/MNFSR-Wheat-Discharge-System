@@ -304,6 +304,9 @@ export async function createRecoveryAction(
   revalidatePath("/dashboard");
   revalidatePath("/warehouse");
   revalidatePath("/warehouses");
+  revalidatePath("/reports");
+  revalidatePath(`/warehouses/${parsed.data.warehouseId}`);
+  revalidatePath(`/warehouses/${parsed.data.warehouseId}/stock`);
   redirect(`/recovery/${recoveryId}`);
 }
 
@@ -347,12 +350,16 @@ export async function markRecoveryReviewedAction(formData: FormData) {
   revalidatePath("/dashboard");
 }
 
-function revalidateRecoveryPaths(recoveryId?: string) {
+function revalidateRecoveryPaths(recoveryId?: string, warehouseIds: string[] = []) {
   revalidatePath("/recovery");
   revalidatePath("/dashboard");
   revalidatePath("/warehouse");
   revalidatePath("/warehouses");
   revalidatePath("/reports");
+  for (const warehouseId of warehouseIds) {
+    revalidatePath(`/warehouses/${warehouseId}`);
+    revalidatePath(`/warehouses/${warehouseId}/stock`);
+  }
   if (recoveryId) {
     revalidatePath(`/recovery/${recoveryId}`);
   }
@@ -616,7 +623,7 @@ export async function updateRecoveryAction(
     };
   }
 
-  revalidateRecoveryPaths(recoveryId);
+  revalidateRecoveryPaths(recoveryId, [existing.warehouseId, parsed.data.warehouseId]);
   redirect(`/recovery/${recoveryId}`);
 }
 
@@ -676,6 +683,6 @@ export async function deleteRecoveryAction(
     };
   }
 
-  revalidateRecoveryPaths(recoveryId);
+  revalidateRecoveryPaths(recoveryId, [existing.warehouseId]);
   redirect("/recovery");
 }

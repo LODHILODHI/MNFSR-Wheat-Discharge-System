@@ -4,6 +4,11 @@ import type { SessionUser } from "@/lib/dal";
 import { assertWarehouseAccess, scopedWarehouseId } from "@/lib/dal";
 import { Prisma } from "../generated/prisma/client";
 import { kgToMt, toDecimal } from "@/lib/decimal";
+import {
+  LATEST_STOCK_SOURCE_TYPES,
+  applyLatestStockMovements,
+  ledgerAfterBaseline,
+} from "@/lib/latest-stock";
 
 const passcoZoneInclude = {
   orderBy: { srNo: "asc" as const },
@@ -119,6 +124,51 @@ export async function getPasscoZoneForUser(
 ) {
   assertWarehouseAccess(user, warehouseId);
   return getPasscoZoneForWarehouse(warehouseId, reportId);
+}
+
+async function latestStockLedgerRows(warehouseIds: string[], after?: Date) {
+  if (warehouseIds.length === 0) {
+    return [];
+  }
+
+  return prisma.stockLedger.findMany({
+    where: {
+      warehouseId: { in: warehouseIds },
+      sourceType: { in: [...LATEST_STOCK_SOURCE_TYPES] },
+      ...(after ? { createdAt: { gt: after } } : {}),
+    },
+    select: {
+      warehouseId: true,
+      createdAt: true,
+      sourceType: true,
+      wheatType: true,
+      condition: true,
+      kgDelta: true,
+    },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
+export async function getLatestPasscoZoneForWarehouse(
+  warehouseId: string,
+  reportId?: string | null,
+) {
+  const zone = await getPasscoZoneForWarehouse(warehouseId, reportId);
+  if (!zone) {
+    return null;
+  }
+
+  const ledger = await latestStockLedgerRows([warehouseId], zone.updatedAt);
+  return applyLatestStockMovements(zone, ledgerAfterBaseline(ledger, warehouseId, zone.updatedAt));
+}
+
+export async function getLatestPasscoZoneForUser(
+  user: SessionUser,
+  warehouseId: string,
+  reportId?: string | null,
+) {
+  assertWarehouseAccess(user, warehouseId);
+  return getLatestPasscoZoneForWarehouse(warehouseId, reportId);
 }
 
 export async function listPasscoReportsForWarehouse(warehouseId: string) {

@@ -15,6 +15,10 @@ import {
   type PasscoCalculatedFigures,
 } from "@/lib/passco-calc";
 import { recalculatePasscoReportTotals } from "@/lib/passco-store";
+import {
+  LATEST_STOCK_SOURCE_TYPES,
+  applyLatestStockMovements,
+} from "@/lib/latest-stock";
 import { saveErrorMessage } from "@/lib/save-error";
 import {
   applyStockChanges,
@@ -175,11 +179,28 @@ export async function updateWarehouseStockAction(
         .filter((balance) => balance.wheatType === "IMPORTED")
         .reduce((total, balance) => total.add(balance.quantityKg), mtToKg(0));
 
+      const laterMovements = await tx.stockLedger.findMany({
+        where: {
+          warehouseId: warehouse.id,
+          sourceType: { in: [...LATEST_STOCK_SOURCE_TYPES] },
+          createdAt: { gt: zone.updatedAt },
+        },
+        select: {
+          warehouseId: true,
+          createdAt: true,
+          sourceType: true,
+          wheatType: true,
+          condition: true,
+          kgDelta: true,
+        },
+      });
+      const latestZone = applyLatestStockMovements(zone, laterMovements);
+
       const oldSnapshot = snapshotFromZone(
         warehouse,
         decimalString(kgToMt(currentLocalKg)),
         decimalString(kgToMt(currentImportedKg)),
-        figuresFromZone(zone),
+        figuresFromZone(latestZone),
       );
       const nextSnapshot = {
         ...nextSnapshotBase,

@@ -4,6 +4,11 @@ import { scopedWarehouseId, type SessionUser } from "@/lib/dal";
 import { formatKarachiDate, formatKarachiDateTime } from "@/lib/datetime";
 import { decimalString, kgToMt, toDecimal } from "@/lib/decimal";
 import { passcoZoneName } from "@/lib/passco-calc";
+import {
+  LATEST_STOCK_SOURCE_TYPES,
+  applyLatestStockMovements,
+  ledgerAfterBaseline,
+} from "@/lib/latest-stock";
 import { buildPasscoCalculationCheck } from "@/lib/passco-check";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -303,8 +308,42 @@ async function buildCurrentStock(filters: ReportFilters): Promise<ReportSheet[]>
     orderBy: { stockDate: "asc" },
     include: { zones: true },
   });
+  const storedZones = canonical?.zones ?? [];
+  const warehouseIds = warehouses.map((warehouse) => warehouse.id);
+  const earliestBaseline = storedZones.reduce<Date | null>((earliest, zone) => {
+    if (!earliest || zone.updatedAt < earliest) {
+      return zone.updatedAt;
+    }
+    return earliest;
+  }, null);
+  const ledgerRows =
+    warehouseIds.length === 0
+      ? []
+      : await prisma.stockLedger.findMany({
+          where: {
+            warehouseId: { in: warehouseIds },
+            sourceType: { in: [...LATEST_STOCK_SOURCE_TYPES] },
+            ...(earliestBaseline ? { createdAt: { gt: earliestBaseline } } : {}),
+          },
+          select: {
+            warehouseId: true,
+            createdAt: true,
+            sourceType: true,
+            wheatType: true,
+            condition: true,
+            kgDelta: true,
+          },
+        });
   const zones = new Map(
-    (canonical?.zones ?? []).map((zone) => [zone.warehouseId, zone]),
+    storedZones.map((zone) => [
+      zone.warehouseId,
+      zone.warehouseId
+        ? applyLatestStockMovements(
+            zone,
+            ledgerAfterBaseline(ledgerRows, zone.warehouseId, zone.updatedAt),
+          )
+        : zone,
+    ]),
   );
   const summaryRows: Array<Record<string, string>> = [];
   const positionRows: Array<Record<string, string>> = [];
